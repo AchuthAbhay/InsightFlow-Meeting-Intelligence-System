@@ -2,11 +2,13 @@
 import os
 import json
 import logging
+import threading
 from datetime import datetime, timedelta
 from functools import wraps
 from io import BytesIO
 
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, send_file
+from flask_sock import Sock
 from werkzeug.utils import secure_filename
 
 # Import configuration
@@ -25,6 +27,11 @@ from modules.action_item_module import ActionItemModule
 from modules.sentiment_module import SentimentModule
 from modules.translation_module import TranslationModule
 from modules.live_transcription_module import live_transcriber
+from modules.assemblyai_streaming import (
+    AssemblyAIStreamingSession,
+    register_stream,
+    remove_stream,
+)
 from modules.youtube_processor import YouTubeProcessor
 from services.chat_service import chat_service
 from services.rag_index_service import rag_index_service
@@ -32,6 +39,7 @@ from services.rag_index_service import rag_index_service
 # Initialize app
 app = Flask(__name__)
 app.config.from_object(Config)
+sock = Sock(app)
 
 # Initialize extensions
 db.init_app(app)
@@ -102,6 +110,9 @@ def before_request():
             return None
     
     if request.path.startswith('/api/'):
+        # WebSocket upgrade for live streaming — auth checked in live_stream_socket
+        if request.path.startswith('/api/live/stream'):
+            return None
         if not session.get('user_id'):
             return jsonify({"success": False, "error": "Authentication required"}), 401
         return None
@@ -480,10 +491,122 @@ def live_start_session():
         return jsonify({
             "success": True,
             "session_id": result['session_id'],
-            "message": "Session started"
+            "message": "Session started",
+            "streaming": {
+                "enabled": bool(app.config.get("ASSEMBLYAI_API_KEY")),
+                "websocket_path": "/api/live/stream",
+                "sample_rate": app.config.get("ASSEMBLYAI_STREAMING_SAMPLE_RATE", 16000),
+                "speech_model": app.config.get("ASSEMBLYAI_STREAMING_MODEL", "u3-rt-pro"),
+            },
         })
     else:
         return jsonify({"success": False, "error": result['error']}), 500
+
+
+@sock.route("/api/live/stream")
+def live_stream_socket(ws):
+    """
+    Browser sends 16-bit PCM (16 kHz mono); server proxies to AssemblyAI streaming.
+    Server sends JSON: connected, partial, final, error.
+    """
+    session_id = request.args.get("session_id", "").strip()
+    user_id = session.get("user_id")
+
+    if not user_id:
+        ws.send(json.dumps({"type": "error", "message": "Authentication required"}))
+        return
+
+    if not session_id or session_id not in live_transcriber.active_sessions:
+        ws.send(json.dumps({"type": "error", "message": "Invalid or expired live session"}))
+        return
+
+    live_session = live_transcriber.active_sessions[session_id]
+    if str(live_session.get("user_id")) != str(user_id):
+        ws.send(json.dumps({"type": "error", "message": "Unauthorized session"}))
+        return
+
+    api_key = app.config.get("ASSEMBLYAI_API_KEY")
+    if not api_key:
+        ws.send(json.dumps({"type": "error", "message": "AssemblyAI API key not configured"}))
+        return
+
+    send_lock = threading.Lock()
+
+    def safe_send(payload: str) -> None:
+        with send_lock:
+            try:
+                ws.send(payload)
+            except Exception as exc:
+                logger.warning("Live stream send failed: %s", exc)
+
+    def on_partial(text: str) -> None:
+        safe_send(json.dumps({"type": "partial", "text": text}))
+
+    def on_final(text: str, confidence: float) -> None:
+        result = live_transcriber.add_transcript_segment(
+            session_id, text, "auto", confidence
+        )
+        segment = result.get("segment") if result.get("success") else None
+        safe_send(json.dumps({
+            "type": "final",
+            "text": text,
+            "confidence": confidence,
+            "segment": segment,
+        }))
+
+    def on_error(message: str) -> None:
+        safe_send(json.dumps({"type": "error", "message": message}))
+
+    def on_begin(assemblyai_id: str) -> None:
+        safe_send(json.dumps({
+            "type": "connected",
+            "assemblyai_session_id": assemblyai_id,
+            "speech_model": app.config.get("ASSEMBLYAI_STREAMING_MODEL", "u3-rt-pro"),
+        }))
+
+    bridge = AssemblyAIStreamingSession(
+        api_key,
+        speech_model=app.config.get("ASSEMBLYAI_STREAMING_MODEL", "u3-rt-pro"),
+        sample_rate=app.config.get("ASSEMBLYAI_STREAMING_SAMPLE_RATE", 16000),
+        on_partial=on_partial,
+        on_final=on_final,
+        on_error=on_error,
+        on_begin=on_begin,
+    )
+
+    register_stream(session_id, bridge)
+
+    if not bridge.start():
+        remove_stream(session_id)
+        safe_send(json.dumps({
+            "type": "error",
+            "message": "Could not connect to AssemblyAI streaming. Check API key and plan.",
+        }))
+        return
+
+    try:
+        while True:
+            message = ws.receive()
+            if message is None:
+                break
+
+            if isinstance(message, str):
+                try:
+                    control = json.loads(message)
+                except json.JSONDecodeError:
+                    continue
+                if control.get("type") == "stop":
+                    break
+                continue
+
+            if isinstance(message, bytes) and message:
+                bridge.send_audio(message)
+                live_transcriber.process_audio_chunk(session_id, message)
+    except Exception as exc:
+        logger.exception("Live stream socket error: %s", exc)
+        safe_send(json.dumps({"type": "error", "message": str(exc)}))
+    finally:
+        remove_stream(session_id)
 
 
 @app.route("/api/live/segment", methods=["POST"])
@@ -574,7 +697,7 @@ def live_end_session():
     
     # Save to database
     from extensions import db
-    save_result = live_transcriber.save_session_to_db(session_id, session['user_id'], db)
+    save_result = live_transcriber.save_session_to_db(session_id, session['user_id'], db.session)
     
     if save_result['success']:
         transcript = db.session.get(Transcript, save_result['transcript_id'])
@@ -600,7 +723,7 @@ def live_get_history():
     limit = request.args.get('limit', 50, type=int)
     
     from extensions import db
-    result = live_transcriber.get_session_history(session['user_id'], db, limit)
+    result = live_transcriber.get_session_history(session['user_id'], db.session, limit)
     
     if result['success']:
         return jsonify({
@@ -1569,7 +1692,8 @@ def process_youtube():
     try:
         logger.info(f"Processing YouTube URL: {url}")
         
-        result = youtube_processor.extract_transcript_from_url(url)
+        preferred_lang = None if language == 'auto' else language
+        result = youtube_processor.extract_transcript_from_url(url, preferred_lang=preferred_lang)
         
         if not result['success']:
             return jsonify({"success": False, "error": result['error']}), 400
@@ -1599,6 +1723,11 @@ def process_youtube():
             db.session.commit()
             index_transcript_safely(db_transcript)
             
+            method = result.get('method', 'youtube_captions')
+            method_labels = {
+                'youtube_captions': 'YouTube captions (fast)',
+                'youtube_captions_ytdlp': 'YouTube captions via yt-dlp (fast)',
+            }
             return jsonify({
                 "success": True,
                 "transcript": transcript,
@@ -1609,16 +1738,24 @@ def process_youtube():
                 "thumbnail": result['thumbnail'],
                 "detected_language": detected_language,
                 "language_name": language_name,
-                "message": f"YouTube video transcribed successfully!"
+                "processing_method": method,
+                "message": method_labels.get(method, "YouTube video transcribed from captions."),
             })
         
         temp_audio_path = result['audio_path']
         
         language_code = None if language == 'auto' else language
-        transcript = asr.transcribe_file(temp_audio_path, language_code=language_code)
+        logger.info("No captions found — transcribing audio with AssemblyAI (no diarization)")
+        transcript = asr.transcribe_file(
+            temp_audio_path,
+            language_code=language_code,
+            speaker_labels=False,
+            fast_poll=True,
+        )
         
         user_id = session['user_id']
-        audio_filename = f"youtube_{result['video_id']}_{result['title'][:50].replace(' ', '_')}.wav"
+        audio_extension = os.path.splitext(temp_audio_path)[1] or '.mp3'
+        audio_filename = f"youtube_{result['video_id']}_{result['title'][:50].replace(' ', '_')}{audio_extension}"
         audio_path = get_local_file_path(user_id, audio_filename, 'audio')
         
         import shutil
@@ -1660,7 +1797,8 @@ def process_youtube():
             "thumbnail": result['thumbnail'],
             "detected_language": transcript['metadata']['language'],
             "language_name": transcript['metadata']['language_name'],
-            "message": f"YouTube video processed successfully!"
+            "processing_method": result.get('method', 'assemblyai'),
+            "message": "Transcribed with AssemblyAI (audio download — slower than captions).",
         })
         
     except Exception as e:

@@ -54,7 +54,8 @@ InsightFlow AI is a Flask-based dashboard for transcription, summarization, acti
 Create a `.env` with the API keys and runtime settings the app needs, including:
 
 - `SECRET_KEY`
-- `ASSEMBLYAI_API_KEY`
+- `ASSEMBLYAI_API_KEY` (file upload transcription **and** live streaming)
+- `ASSEMBLYAI_STREAMING_MODEL` (optional, default `u3-rt-pro` for live STT)
 - `GROQ_API_KEY`
 - `QDRANT_URL`
 - `QDRANT_API_KEY`
@@ -71,6 +72,7 @@ python app.py
 
 ## Notes
 
+- **Live transcription** uses AssemblyAI Universal Streaming: the browser sends 16 kHz PCM over `/api/live/stream` (WebSocket); the server proxies to AssemblyAI. Requires a streaming-capable AssemblyAI plan.
 - The AI Chat page is available at `/ai-chat`.
 - Transcript indexing into Qdrant uses the `services/rag_index_service.py` pipeline.
 - Existing transcripts can be reindexed through `POST /api/chat/reindex`.

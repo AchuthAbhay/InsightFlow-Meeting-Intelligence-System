@@ -53,7 +53,7 @@ class TranscriptionModule:
         }
         logger.info("TranscriptionModule initialized with AssemblyAI")
 
-    def transcribe_file(self, audio_path, language_code=None, speaker_labels=True):
+    def transcribe_file(self, audio_path, language_code=None, speaker_labels=True, fast_poll=False):
         """
         Transcribe an audio file with support for multiple languages
         
@@ -78,7 +78,7 @@ class TranscriptionModule:
             logger.info(f"Transcription started with ID: {transcript_id}")
             
             # Poll for completion
-            data = self._poll(transcript_id)
+            data = self._poll(transcript_id, fast_poll=fast_poll)
             logger.info("Transcription completed successfully")
             
             # Format and return the result
@@ -133,15 +133,14 @@ class TranscriptionModule:
                 "format_text": True,
             }
             
+            # AssemblyAI currently accepts universal model names here.
+            payload["speech_models"] = ["universal-2"]
+
             # Add language code if specified (not auto)
             if language_code and language_code != 'auto':
                 payload["language_code"] = language_code
-                # Use specific model for single language
-                payload["speech_models"] = ["best"]
-                logger.info(f"Using specified language: {language_code}")
+                logger.info(f"Using specified language: {language_code} with universal-2")
             else:
-                # For auto-detection, use universal-2 model
-                payload["speech_models"] = ["universal-2"]
                 payload["language_detection"] = True
                 logger.info("Using auto language detection with universal-2 model")
 
@@ -169,7 +168,7 @@ class TranscriptionModule:
             logger.error(f"Failed to start transcription: {str(e)}")
             raise Exception(f"Failed to start transcription: {str(e)}")
 
-    def _poll(self, transcript_id, max_attempts=120):
+    def _poll(self, transcript_id, max_attempts=120, fast_poll=False):
         """Poll for transcription completion"""
         attempts = 0
         start_time = time.time()
@@ -198,13 +197,15 @@ class TranscriptionModule:
                 elif data["status"] in ["queued", "processing"]:
                     logger.debug(f"Transcription {data['status']}...")
 
-                # Exponential backoff
-                time.sleep(min(3 * (attempts + 1), 10))
+                if fast_poll:
+                    time.sleep(min(1.0 + attempts * 0.5, 3.0))
+                else:
+                    time.sleep(min(3 * (attempts + 1), 10))
                 attempts += 1
 
             except Exception as e:
                 logger.error(f"Polling error: {str(e)}")
-                time.sleep(5)
+                time.sleep(2 if fast_poll else 5)
                 attempts += 1
 
         raise Exception("Transcription timeout: Maximum polling attempts exceeded")

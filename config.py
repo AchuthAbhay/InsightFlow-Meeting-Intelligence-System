@@ -30,6 +30,9 @@ class Config:
     
     # ========== API KEYS ==========
     ASSEMBLYAI_API_KEY = os.environ.get('ASSEMBLYAI_API_KEY', '')
+    # Universal Streaming (live transcription) — requires speech_model on every connection
+    ASSEMBLYAI_STREAMING_MODEL = os.environ.get('ASSEMBLYAI_STREAMING_MODEL', 'u3-rt-pro')
+    ASSEMBLYAI_STREAMING_SAMPLE_RATE = int(os.environ.get('ASSEMBLYAI_STREAMING_SAMPLE_RATE', '16000'))
     SARVAM_API_KEY = os.environ.get('SARVAM_API_KEY', '')
     GOOGLE_GEMINI_API_KEY = os.environ.get('GOOGLE_GEMINI_API_KEY', '')
     GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
