@@ -12,6 +12,8 @@ At a high level, the application works like this:
 4. Other AI modules consume that transcript text to generate summaries, tasks, sentiment results, translations, and chat answers.
 5. The frontend templates call JSON API endpoints using `fetch()` and render the results in the dashboard UI.
 
+The live transcription flow now includes a server-side WebSocket bridge to AssemblyAI Universal Streaming, in addition to the REST endpoints that manage session lifecycle and saved transcript data.
+
 The project name used in the README and UI is `InsightFlow AI`.
 
 ## 2. Core Technology Stack
@@ -22,6 +24,7 @@ The project name used in the README and UI is `InsightFlow AI`.
 - `Flask-SQLAlchemy`: ORM and database access
 - `Flask-Migrate`: migration support
 - `Flask-Login`: present for auth support, though the app mainly uses Flask `session`
+- `Flask-Sock`: WebSocket support for live transcription streaming
 - `python-dotenv`: loads environment variables from `.env`
 
 ### Database
@@ -31,6 +34,7 @@ The project name used in the README and UI is `InsightFlow AI`.
 ### AI / language / transcript services
 
 - `AssemblyAI`: file transcription API
+- `AssemblyAI Universal Streaming`: real-time speech-to-text over WebSocket
 - `Groq`: summarization, action-item extraction, and transcript chat answer generation
 - `Qdrant`: vector search index for transcript chunks used by AI chat
 - `langchain-text-splitters`: chunking support for transcript indexing
@@ -41,6 +45,7 @@ The project name used in the README and UI is `InsightFlow AI`.
 - `yt-dlp`: YouTube/video audio extraction
 - `pydub`: audio conversion and MP3 merging
 - `gTTS`: text-to-speech in the `/api/tts` flow
+- `websocket-client`: server-side bridge to AssemblyAI streaming
 
 ### Frontend
 
@@ -83,13 +88,13 @@ The project name used in the README and UI is `InsightFlow AI`.
   Groq-powered task extraction from transcripts with JSON parsing and fallback regex extraction.
 
 - `modules/sentiment_module.py`
-  Heuristic sentiment/emotion analysis using TextBlob polarity plus custom keyword, phrase, negation, and intensity rules. This is not a trained multi-class emotion model.
+  Hybrid sentiment/emotion analysis using TextBlob plus custom keyword scoring.
 
 - `modules/translation_module.py`
   Translation service with multiple free API fallbacks.
 
 - `modules/live_transcription_module.py`
-  Manages live session state, transcript segments, language detection, and persistence into the database. It does not perform backend streaming speech-to-text by itself.
+  Manages live session state, transcript segments, language detection, and persistence into the database.
 
 - `modules/youtube_processor.py`
   Handles YouTube metadata lookup and audio extraction with `yt-dlp`.
@@ -103,7 +108,7 @@ The project name used in the README and UI is `InsightFlow AI`.
   Transcript-aware Q&A service. Retrieves context from Qdrant first, then falls back to local DB keyword scoring.
 
 - `services/rag_index_service.py`
-  Builds transcript chunks, creates deterministic hashed vectors, manages the Qdrant collection, indexes transcripts, and searches chunks.
+  Builds transcript chunks, creates vectors, manages the Qdrant collection, indexes transcripts, and searches chunks.
 
 ### Frontend views
 
@@ -125,6 +130,8 @@ Defined in `config.py`:
 
 - `SECRET_KEY`
 - `ASSEMBLYAI_API_KEY`
+- `ASSEMBLYAI_STREAMING_MODEL`
+- `ASSEMBLYAI_STREAMING_SAMPLE_RATE`
 - `SARVAM_API_KEY`
 - `GOOGLE_GEMINI_API_KEY`
 - `GROQ_API_KEY`
@@ -431,11 +438,6 @@ Purpose:
 
 - Analyze transcript sentiment, emotions, intensity, and emotional shifts
 
-Implementation note:
-
-- The module combines `TextBlob` polarity/subjectivity scoring with rule-based keyword matching.
-- The returned emotion labels such as `happy`, `sad`, `frustrated`, and `anxious` are heuristic scores, not outputs from a trained classifier.
-
 Libraries used:
 
 - `TextBlob`
@@ -509,11 +511,12 @@ Purpose:
 - Manage ongoing live transcription sessions in memory
 - Track segments, languages, and duration
 - Save finished sessions to DB as both `LiveSession` and `Transcript`
+- Support multilingual transcript state alongside the streaming pipeline
 
 Important detail:
 
-- This module does not itself call a speech-to-text provider.
-- It stores and organizes transcript segments that are posted to the backend.
+- Real-time speech-to-text is now handled through `modules/assemblyai_streaming.py` and the WebSocket route in `app.py`.
+- `LiveTranscriptionModule` remains the state manager that stores audio chunk metadata, final transcript segments, language detection, and persistence.
 
 Important methods:
 
@@ -532,6 +535,7 @@ How it connects:
 - Global instance exported as `live_transcriber`
 - Used by:
   - `/api/live/start`
+  - `/api/live/stream` (WebSocket via `Flask-Sock`)
   - `/api/live/segment`
   - `/api/live/transcript`
   - `/api/live/languages`
@@ -540,6 +544,11 @@ How it connects:
   - `/api/live/merge-segments`
   - `/api/live/language-stats`
 
+Related file:
+
+- `modules/assemblyai_streaming.py`
+  Bridges browser PCM audio to AssemblyAI Universal Streaming and forwards partial/final transcript events back to the client.
+
 ### 7.7 `YouTubeProcessor`
 
 File: `modules/youtube_processor.py`
@@ -547,9 +556,8 @@ File: `modules/youtube_processor.py`
 Purpose:
 
 - Read YouTube metadata
-- Try subtitle extraction first through the local helper module
-- Download audio from a YouTube/video URL when subtitles are unavailable
-- Convert audio to WAV if needed
+- Download audio from a YouTube/video URL
+- Prefer subtitle/caption extraction before falling back to audio transcription
 
 Libraries used:
 
@@ -558,21 +566,22 @@ Libraries used:
 
 Important methods currently present:
 
-- `extract_transcript_from_url(url)`
 - `extract_audio_from_url(url, output_path=None)`
+- `extract_transcript_from_url(url, preferred_lang=None)`
 - `get_video_info(url)`
 - `_is_valid_url(url)`
 
-How it is intended to connect:
+How it connects:
 
 - Initialized in `app.py` as `youtube_processor`
 - Used by `/api/youtube/info`
 - Used by `/api/youtube/process`
 
-Important codebase note:
+Current behavior:
 
-- `YouTubeProcessor` now uses the local `modules/youtube_transcript_api.py` helper for direct subtitle extraction when available.
-- If subtitles are unavailable, the flow falls back to audio extraction and the existing AssemblyAI transcription path.
+- Tries direct caption extraction through `modules/youtube_transcript_api.py`
+- Falls back to subtitle download via `yt-dlp`
+- Falls back again to audio download plus AssemblyAI transcription when captions are unavailable
 
 ### 7.8 `ChatService`
 
@@ -621,8 +630,8 @@ Purpose:
 
 Important implementation detail:
 
-- This service does not use Sentence Transformers, OpenAI embeddings, or another hosted embedding API.
-- It uses a local `HashingEmbeddingService` that creates deterministic hashed vectors for retrieval in Qdrant.
+- This service does not use OpenAI embeddings or another hosted embedding API.
+- It uses a local `HashingEmbeddingService` that creates deterministic hashed vectors.
 
 Major methods:
 
@@ -695,6 +704,7 @@ How it connects:
 
 - `GET /api/audio/<session_id>`
 - `POST /api/live/start`
+- `WS /api/live/stream`
 - `POST /api/live/segment`
 - `GET /api/live/transcript`
 - `GET /api/live/languages`
@@ -783,13 +793,15 @@ That means `Transcript` is the central hub of the whole system.
 
 1. Frontend page: `templates/live_transcription.html`
 2. Starts a live session through `/api/live/start`
-3. Transcript segments are posted to `/api/live/segment`
-4. `live_transcriber` stores them in memory
-5. `/api/live/end` closes the session and persists it
-6. Persistence creates:
+3. Browser microphone audio is streamed to `/api/live/stream` over WebSocket
+4. `AssemblyAIStreamingSession` proxies that audio to AssemblyAI Universal Streaming
+5. Final transcript turns are added to `live_transcriber`
+6. `/api/live/segment` still exists as a direct segment-ingest fallback/API helper
+7. `/api/live/end` closes the session and persists it
+8. Persistence creates:
    - `LiveSession`
    - `Transcript`
-7. New transcript is indexed into Qdrant
+9. New transcript is indexed into Qdrant
 
 ### Summarization path
 
@@ -908,6 +920,7 @@ That means `Transcript` is the central hub of the whole system.
 ### Definitely active in current code
 
 - AssemblyAI transcription API
+- AssemblyAI Universal Streaming API
 - Groq chat completions API
 - Qdrant vector database
 - MyMemory translation API
@@ -955,7 +968,7 @@ Stores uploaded media and transcript files under:
 
 ### 3. Qdrant
 
-Stores transcript chunks and deterministic hashed vectors for AI chat retrieval.
+Stores transcript chunks and vector embeddings for AI chat retrieval.
 
 ## 13. Important Helper Functions in `app.py`
 
@@ -983,12 +996,6 @@ Stores transcript chunks and deterministic hashed vectors for AI chat retrieval.
 ## 15. Gaps, Inconsistencies, and Risk Areas I Found
 
 These are important because they affect how accurate the project report should be.
-
-### Missing method in YouTube flow
-
-- The YouTube flow depends on subtitle availability for the fast path.
-- When subtitles are unavailable, it falls back to audio extraction plus standard transcription.
-- This reduces the earlier route mismatch risk, but the feature still depends on external services and media tooling.
 
 ### Frontend expects endpoints that do not exist in `app.py`
 
@@ -1021,17 +1028,17 @@ Configured or installed but not clearly wired in current code:
 - Supabase-related packages
 - Google Cloud Speech packages
 
-### Live transcription is session management, not full STT
+### Live session audio serving looks only partially wired
 
-- `LiveTranscriptionModule` manages session data and transcript segments
-- I did not find actual real-time speech-to-text provider calls inside it
+- `LiveSession` includes an `audio_path` field and `GET /api/audio/<session_id>` expects a saved audio file
+- In the current live-session save flow, I did not find code that writes a final audio file path into `LiveSession.audio_path`
 
-So the real live speech recognition may be happening client-side or may still be incomplete.
+That suggests transcript persistence is working, but saved live-session audio playback/download may still be incomplete.
 
 ### Validation and benchmark caution
 
-- I did not find an automated test suite or benchmark artifact that proves blanket claims such as "all test cases pass", "high accuracy", or "low latency".
-- Any report language about quality or performance should therefore be framed as implementation status and observed behavior, not as verified benchmark results.
+- I did not find an automated test suite or benchmark artifact that proves blanket claims such as "all test cases pass", "high accuracy", or "low latency"
+- Any report language about quality or performance should therefore be framed as implementation status and observed behavior, not as verified benchmark results
 
 ## 16. Practical Summary
 

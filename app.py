@@ -2,6 +2,8 @@
 import os
 import json
 import logging
+import mimetypes
+import shutil
 import threading
 from datetime import datetime, timedelta
 from functools import wraps
@@ -85,6 +87,48 @@ def format_srt_time(ms):
     secs = int(seconds % 60)
     millis = int(ms % 1000)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def duration_seconds_from_segments(segments):
+    """Derive duration in seconds from segment end timestamps (ms or s)."""
+    if not segments:
+        return 0
+    max_end = max(int(seg.get("end") or 0) for seg in segments)
+    if max_end <= 0:
+        return 0
+    return int(max_end / 1000) if max_end > 1000 else int(max_end)
+
+
+def build_transcript_plain_text(transcript_data):
+    """Flatten stored transcript JSON into plain text for export."""
+    if not transcript_data:
+        return ""
+
+    segments = []
+    if isinstance(transcript_data, dict):
+        segments = transcript_data.get("segments") or []
+        if not segments and transcript_data.get("full_text"):
+            return str(transcript_data["full_text"]).strip()
+    elif isinstance(transcript_data, list):
+        segments = transcript_data
+
+    lines = []
+    for seg in segments:
+        text = (seg.get("text") or "").strip()
+        if not text:
+            continue
+        speaker = (seg.get("speaker") or "").strip()
+        start_ms = int(seg.get("start") or 0)
+        if start_ms > 0:
+            lines.append(f"[{format_srt_time(start_ms)}] {speaker + ': ' if speaker else ''}{text}")
+        else:
+            lines.append(f"{speaker + ': ' if speaker else ''}{text}")
+    return "\n\n".join(lines).strip()
+
+
+def guess_audio_mimetype(file_path):
+    mimetype, _ = mimetypes.guess_type(file_path)
+    return mimetype or "application/octet-stream"
 
 
 def index_transcript_safely(transcript):
@@ -471,8 +515,8 @@ def get_audio_file(session_id):
     
     return send_file(
         session_obj.audio_path,
-        mimetype='audio/webm',
-        as_attachment=False
+        mimetype=guess_audio_mimetype(session_obj.audio_path),
+        as_attachment=False,
     )
 
 # ========== LIVE TRANSCRIPTION MODULE INTEGRATION ==========
@@ -682,38 +726,63 @@ def live_get_languages():
 @app.route("/api/live/end", methods=["POST"])
 @api_login_required
 def live_end_session():
-    """End live transcription session and save to database"""
-    data = request.get_json()
-    session_id = data.get('session_id')
-    
+    """End live transcription session and save to database (JSON or multipart + audio)."""
+    payload = request.get_json(silent=True) or {}
+    session_id = request.form.get("session_id") or payload.get("session_id")
+
     if not session_id:
         return jsonify({"success": False, "error": "session_id required"}), 400
-    
-    # End session
+
+    saved_audio_path = None
+    audio_file = request.files.get("audio")
+    if audio_file and audio_file.filename:
+        user_id = session["user_id"]
+        original_name = secure_filename(audio_file.filename) or "recording.webm"
+        ext = os.path.splitext(original_name)[1] or ".webm"
+        saved_audio_path = get_local_file_path(
+            user_id,
+            f"live_{session_id}{ext}",
+            "audio",
+        )
+        audio_file.save(saved_audio_path)
+        logger.info("Saved live session audio to %s", saved_audio_path)
+
     end_result = live_transcriber.end_session(session_id)
-    
-    if not end_result['success']:
-        return jsonify({"success": False, "error": end_result['error']}), 500
-    
-    # Save to database
+
+    if not end_result["success"]:
+        if saved_audio_path and os.path.exists(saved_audio_path):
+            os.remove(saved_audio_path)
+        return jsonify({"success": False, "error": end_result["error"]}), 500
+
     from extensions import db
-    save_result = live_transcriber.save_session_to_db(session_id, session['user_id'], db.session)
-    
-    if save_result['success']:
-        transcript = db.session.get(Transcript, save_result['transcript_id'])
+
+    save_result = live_transcriber.save_session_to_db(
+        session_id,
+        session["user_id"],
+        db.session,
+        audio_path=saved_audio_path,
+    )
+
+    if save_result["success"]:
+        transcript = db.session.get(Transcript, save_result["transcript_id"])
         if transcript:
             index_transcript_safely(transcript)
+        live_session = db.session.get(LiveSession, save_result["live_session_id"])
+        audio_url = f"/api/audio/{save_result['live_session_id']}" if live_session and live_session.audio_path else None
         return jsonify({
             "success": True,
-            "session_data": end_result['session_data'],
+            "session_data": end_result["session_data"],
             "db_ids": {
-                "live_session_id": save_result['live_session_id'],
-                "transcript_id": save_result['transcript_id']
+                "live_session_id": save_result["live_session_id"],
+                "transcript_id": save_result["transcript_id"],
             },
-            "message": "Session saved successfully"
+            "audio_url": audio_url,
+            "message": "Session saved successfully",
         })
-    else:
-        return jsonify({"success": False, "error": save_result['error']}), 500
+
+    if saved_audio_path and os.path.exists(saved_audio_path):
+        os.remove(saved_audio_path)
+    return jsonify({"success": False, "error": save_result["error"]}), 500
 
 
 @app.route("/api/live/history", methods=["GET"])
@@ -1006,7 +1075,109 @@ def get_transcript(transcript_id):
     data['bookmarks'] = transcript.bookmarks or []
     data['speaker_mapping'] = transcript.speaker_mapping or {}
     
+    if transcript.audio_path and os.path.exists(transcript.audio_path):
+        data["audio_url"] = f"/api/transcripts/{transcript.id}/audio"
+
     return jsonify({"success": True, "transcript": data})
+
+
+@app.route("/api/transcripts/list", methods=["GET"])
+@api_login_required
+def list_transcripts():
+    """Alias for transcript listing (used by AI chat and other clients)."""
+    return get_transcripts()
+
+
+@app.route("/api/transcripts/<int:transcript_id>", methods=["PUT"])
+@api_login_required
+def update_transcript(transcript_id):
+    """Update transcript metadata (e.g. title)."""
+    transcript = Transcript.query.get_or_404(transcript_id)
+
+    if transcript.user_id != session["user_id"]:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    data = request.get_json(silent=True) or {}
+    title = (data.get("title") or "").strip()
+    if not title:
+        return jsonify({"success": False, "error": "title is required"}), 400
+
+    transcript.title = title[:255]
+    db.session.commit()
+
+    return jsonify({"success": True, "transcript": transcript.to_dict()})
+
+
+@app.route("/api/transcripts/<int:transcript_id>", methods=["DELETE"])
+@api_login_required
+def delete_transcript(transcript_id):
+    """Delete a transcript and its local files."""
+    transcript = Transcript.query.get_or_404(transcript_id)
+
+    if transcript.user_id != session["user_id"]:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    for path in (transcript.audio_path, transcript.transcript_path):
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError as exc:
+                logger.warning("Could not delete file %s: %s", path, exc)
+
+    try:
+        rag_index_service.delete_transcript_chunks(
+            transcript_id=transcript.id,
+            user_id=transcript.user_id,
+        )
+    except Exception as exc:
+        logger.warning("Qdrant cleanup failed for transcript %s: %s", transcript.id, exc)
+
+    db.session.delete(transcript)
+    db.session.commit()
+
+    return jsonify({"success": True, "message": "Transcript deleted"})
+
+
+@app.route("/api/transcripts/<int:transcript_id>/export/txt", methods=["GET"])
+@api_login_required
+def export_transcript_txt(transcript_id):
+    """Download transcript as plain text."""
+    transcript = Transcript.query.get_or_404(transcript_id)
+
+    if transcript.user_id != session["user_id"]:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    body = build_transcript_plain_text(transcript.transcript_data)
+    if not body:
+        return jsonify({"success": False, "error": "Transcript has no text to export"}), 400
+
+    safe_title = secure_filename(transcript.title or f"transcript_{transcript_id}") or f"transcript_{transcript_id}"
+    return send_file(
+        BytesIO(body.encode("utf-8")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"{safe_title}.txt",
+    )
+
+
+@app.route("/api/transcripts/<int:transcript_id>/audio", methods=["GET"])
+@api_login_required
+def get_transcript_audio(transcript_id):
+    """Serve stored audio for an uploaded or live-saved transcript."""
+    transcript = Transcript.query.get_or_404(transcript_id)
+
+    if transcript.user_id != session["user_id"]:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    if not transcript.audio_path or not os.path.exists(transcript.audio_path):
+        return jsonify({"success": False, "error": "Audio file not found"}), 404
+
+    return send_file(
+        transcript.audio_path,
+        mimetype=guess_audio_mimetype(transcript.audio_path),
+        as_attachment=False,
+    )
+
 
 @app.route("/api/chat/query", methods=["POST"])
 @api_login_required

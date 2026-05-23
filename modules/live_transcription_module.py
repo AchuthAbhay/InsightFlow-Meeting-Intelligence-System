@@ -285,14 +285,25 @@ class LiveTranscriptionModule:
             logger.error(f"Error ending session: {str(e)}")
             return {"success": False, "error": str(e)}
 
-    def save_session_to_db(self, session_id: str, user_id: int, db_session) -> Dict:
+    def save_session_to_db(self, session_id: str, user_id: int, db_session, audio_path: str = None) -> Dict:
         """Save session data to database"""
         try:
             if session_id not in self.transcription_cache:
                 return {"success": False, "error": "Session not found in cache"}
             
             session_data = self.transcription_cache[session_id]
-            
+            segments = session_data.get('segments') or []
+            full_text = (session_data.get('transcript') or '').strip()
+            word_count = len(full_text.split()) if full_text else 0
+            duration_sec = int(session_data.get('duration') or 0)
+            if not duration_sec and segments:
+                max_end = max(int(seg.get('end') or 0) for seg in segments)
+                duration_sec = int(max_end / 1000) if max_end > 1000 else int(max_end)
+
+            detected_langs = session_data.get('detected_languages') or []
+            primary_lang = detected_langs[0] if len(detected_langs) == 1 else 'multi'
+            lang_name = 'Multi-language' if primary_lang == 'multi' else primary_lang
+
             from models import LiveSession, Transcript
             
             # Create LiveSession record
@@ -300,33 +311,42 @@ class LiveTranscriptionModule:
                 user_id=user_id,
                 session_name=session_data['session_name'],
                 status='completed',
-                duration=int(session_data['duration']),
-                word_count=len(session_data['transcript'].split()),
-                speaker_count=1,  # Can be enhanced with speaker diarization
-                detected_language=','.join(session_data['detected_languages']),
-                transcript_data=session_data['segments']
+                duration=duration_sec,
+                word_count=word_count,
+                speaker_count=1,
+                detected_language=','.join(detected_langs) if detected_langs else 'auto',
+                transcript_data=segments,
+                audio_path=audio_path,
+                ended_at=datetime.utcnow(),
             )
             
             db_session.add(live_session)
             db_session.flush()
+
+            file_size = 0
+            if audio_path and os.path.exists(audio_path):
+                file_size = os.path.getsize(audio_path)
             
             # Create Transcript record
             transcript = Transcript(
                 user_id=user_id,
-                filename=f"live_{session_id}.json",
+                filename=os.path.basename(audio_path) if audio_path else f"live_{session_id}.json",
                 title=session_data['session_name'],
-                duration=session_data['duration'],
-                word_count=len(session_data['transcript'].split()),
+                duration=float(duration_sec),
+                word_count=word_count,
                 speaker_count=1,
+                audio_path=audio_path,
+                file_size=file_size,
                 transcript_data={
-                    'segments': session_data['segments'],
-                    'full_text': session_data['transcript'],
-                    'languages': session_data['detected_languages'],
+                    'segments': segments,
+                    'full_text': full_text,
+                    'languages': detected_langs,
                     'metadata': {
-                        'language': 'multi',
-                        'language_name': 'Multi-language',
-                        'detected_languages': session_data['detected_languages'],
-                        'duration': session_data['duration']
+                        'language': primary_lang,
+                        'language_name': lang_name,
+                        'detected_languages': detected_langs,
+                        'duration': duration_sec,
+                        'source': 'live_transcription',
                     }
                 }
             )
@@ -358,15 +378,33 @@ class LiveTranscriptionModule:
             ).limit(limit).all()
             
             history = []
-            for session in sessions:
+            for live in sessions:
+                segments = live.transcript_data or []
+                if isinstance(segments, dict):
+                    segments = segments.get('segments') or []
+                full_text = ' '.join((seg.get('text') or '') for seg in segments).strip()
+                mins = int(live.duration or 0) // 60
+                secs = int(live.duration or 0) % 60
+                langs = [
+                    lang.strip()
+                    for lang in (live.detected_language or '').split(',')
+                    if lang.strip()
+                ]
                 history.append({
-                    'id': session.id,
-                    'session_name': session.session_name,
-                    'duration': session.duration,
-                    'word_count': session.word_count,
-                    'detected_language': session.detected_language,
-                    'created_at': session.created_at.isoformat() if session.created_at else None,
-                    'transcript_preview': session.transcript_data[:3] if session.transcript_data else []
+                    'id': live.id,
+                    'session_name': live.session_name,
+                    'title': live.session_name,
+                    'duration': live.duration,
+                    'duration_display': f'{mins}:{secs:02d}',
+                    'word_count': live.word_count,
+                    'detected_language': live.detected_language,
+                    'languages': langs,
+                    'created_at': live.created_at.isoformat() if live.created_at else None,
+                    'transcript_segments': segments,
+                    'transcript': segments,
+                    'transcript_text': full_text,
+                    'transcript_preview': segments[:3] if segments else [],
+                    'audio_url': f'/api/audio/{live.id}' if live.audio_path else None,
                 })
             
             return {

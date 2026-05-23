@@ -1653,19 +1653,24 @@
                     throw new Error('Live session not initialized');
                 }
 
+                const formData = new FormData();
+                formData.append('session_id', currentLiveSessionId);
+                if (audioBlob && audioBlob.size > 0) {
+                    formData.append('audio', audioBlob, `live_${currentLiveSessionId}.webm`);
+                }
+
                 const response = await fetch('/api/live/end', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        session_id: currentLiveSessionId
-                    })
+                    body: formData
                 });
                 
                 const data = await response.json();
                 if (data.success) {
-                    // Add to local storage as backup
                     const recording = {
                         id: data.db_ids?.live_session_id || data.db_ids?.transcript_id || Date.now(),
+                        live_session_id: data.db_ids?.live_session_id,
+                        transcript_id: data.db_ids?.transcript_id,
+                        audio_url: data.audio_url || null,
                         timestamp: new Date().toISOString(),
                         transcript: transcriptSegments,
                         transcript_text: getFullTranscriptText(),
@@ -1722,6 +1727,7 @@
                     <div class="history-meta">
                         <span><i class="fas fa-language"></i> ${rec.languages ? rec.languages.map(l => languageScripts[l]?.name || l).join(', ') : 'Auto-detected'}</span>
                         <span><i class="fas fa-clock"></i> ${new Date(rec.timestamp).toLocaleTimeString()}</span>
+                        ${rec.audio_url ? `<span><i class="fas fa-volume-up"></i> <a href="${rec.audio_url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Play audio</a></span>` : ''}
                     </div>
                 </div>
             `).join('');

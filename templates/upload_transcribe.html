@@ -2823,6 +2823,11 @@
                     currentTranscript = data.transcript.full_data;
                     syncCurrentTranscriptId(data.transcript.id);
                     displayTranscript(currentTranscript);
+                    if (data.transcript.audio_url) {
+                        currentAudioUrl = data.transcript.audio_url;
+                        const audioElement = document.getElementById('transcriptAudio');
+                        if (audioElement) audioElement.src = currentAudioUrl;
+                    }
                     showNotification('Transcript loaded!', 'success');
                     document.querySelector('.results-card').scrollIntoView({ behavior: 'smooth' });
                 }
@@ -2836,6 +2841,10 @@
         async function downloadTranscript(id) {
             try {
                 const response = await fetch(`/api/transcripts/${id}/export/txt`);
+                if (!response.ok) {
+                    const err = await response.json().catch(() => ({}));
+                    throw new Error(err.error || 'Download failed');
+                }
                 const blob = await response.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
