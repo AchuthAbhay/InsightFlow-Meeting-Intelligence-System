@@ -27,6 +27,7 @@ from models import *
 from modules.transcription import TranscriptionModule
 from modules.summarizer_module import SummarizerModule
 from modules.action_item_module import ActionItemModule, ExtractionError
+from modules.document_reader import DocumentError, read_document
 from modules.sentiment_module import SentimentModule
 from modules.translation_module import TranslationModule
 from modules.live_transcription_module import live_transcriber
@@ -1353,68 +1354,65 @@ def summarize():
         logger.error(f"Summarization error: {str(e)}")
         return jsonify({"success": False, "error": str(e)}), 500
 
+def read_uploaded_document():
+    """Return (text, warning) of the uploaded 'document' file"""
+    document = request.files.get('document')
+    if document is None or not document.filename:
+        raise DocumentError("No file selected")
+    return read_document(document.read(), document.filename)
+
+
+@app.route("/api/extract-text", methods=["POST"])
+@api_login_required
+def extract_text():
+    """Get the text of an uploaded TXT, PDF or Word document"""
+    try:
+        text, warning = read_uploaded_document()
+    except DocumentError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+    return jsonify({"success": True, "text": text, "warning": warning})
+
+
 @app.route("/api/summarize-document", methods=["POST"])
 @api_login_required
 def summarize_document():
     """Handle document upload and summarization"""
-    if 'document' not in request.files:
-        return jsonify({"success": False, "error": "No document file"}), 400
-    
-    document = request.files['document']
-    
-    if document.filename == '':
-        return jsonify({"success": False, "error": "No file selected"}), 400
-    
-    # Save temporarily
-    filename = storage_filename(document.filename)
-    user_id = session['user_id']
-    temp_path = get_local_file_path(user_id, filename, 'temp')
-    document.save(temp_path)
+    summary_type = request.form.get('type', 'executive')
+    length = request.form.get('length', 'medium')
+    include_key_points = request.form.get('include_key_points', 'true').lower() == 'true'
+    output_language = request.form.get('output_language', 'auto')
     
     try:
-        summary_type = request.form.get('type', 'executive')
-        length = request.form.get('length', 'medium')
-        include_key_points = request.form.get('include_key_points', 'true').lower() == 'true'
-        output_language = request.form.get('output_language', 'auto')
+        text, warning = read_uploaded_document()
+        result = summarizer.summarize(text, summary_type, length, include_key_points, output_language)
         
-        result = summarizer.summarize_document(
-            temp_path, 
-            summary_type, 
-            length, 
-            output_language
+        if not result["success"]:
+            return jsonify({"success": False, "error": result["error"]}), 500
+        
+        summary = Summary(
+            user_id=session['user_id'],
+            title=result.get('title', 'Document Summary'),
+            content=result['summary'],
+            summary_type=summary_type,
+            length=length,
+            word_count=result['metadata']['word_count'],
+            language=result['metadata'].get('output_language', output_language)
         )
+        db.session.add(summary)
+        db.session.commit()
         
-        # Clean up temp file
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
-        
-        if result["success"]:
-            # Save to database
-            summary = Summary(
-                user_id=user_id,
-                title=result.get('title', 'Document Summary'),
-                content=result['summary'],
-                summary_type=summary_type,
-                length=length,
-                word_count=result['metadata']['word_count'],
-                language=result['metadata'].get('output_language', output_language)
-            )
-            db.session.add(summary)
-            db.session.commit()
-            
-            return jsonify({
-                "success": True,
-                "summary": result["summary"],
-                "metadata": result["metadata"],
-                "db_id": summary.id
-            })
-        else:
-            return jsonify({"success": False, "error": result.get("error", "Summarization failed")}), 500
-            
+        return jsonify({
+            "success": True,
+            "summary": result["summary"],
+            "metadata": result["metadata"],
+            "warning": warning,
+            "db_id": summary.id
+        })
+    
+    except DocumentError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
     except Exception as e:
         logger.error(f"Document summarization error: {str(e)}")
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
         return jsonify({"success": False, "error": str(e)}), 500
 
 @app.route("/api/summaries", methods=["GET"])

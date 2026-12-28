@@ -1828,8 +1828,8 @@
                             <div class="upload-area-small" id="documentUploadArea">
                                 <i class="fas fa-cloud-upload-alt"></i>
                                 <h4>Click to upload or drag & drop</h4>
-                                <p>TXT, DOC, DOCX, PDF (max 10MB)</p>
-                                <input type="file" id="documentFile" accept=".txt,.doc,.docx,.pdf" hidden>
+                                <p>TXT, DOCX, PDF (max 10MB)</p>
+                                <input type="file" id="documentFile" accept=".txt,.docx,.pdf" hidden>
                             </div>
                             <div class="file-info-small" id="documentInfo" style="display: none;"></div>
                         </div>
@@ -2067,6 +2067,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='read_document.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -2309,7 +2310,7 @@
             const validExtensions = ['txt', 'doc', 'docx', 'pdf'];
             const fileExt = file.name.split('.').pop().toLowerCase();
             if (!validExtensions.includes(fileExt)) { 
-                showNotification('Please upload a valid document file (TXT, DOC, DOCX, PDF)', 'error'); 
+                showNotification('Please upload a valid document file (TXT, DOCX, PDF)', 'error'); 
                 return; 
             }
             if (file.size > 10 * 1024 * 1024) { 
@@ -2349,16 +2350,6 @@
             showNotification('Cleared all inputs', 'info');
         }
 
-        // Read document file content
-        function readDocument(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => resolve(e.target.result);
-                reader.onerror = () => reject('Failed to read file');
-                reader.readAsText(file);
-            });
-        }
-
         // Generate Summary
         async function generateSummary() {
             let text = '';
@@ -2374,15 +2365,17 @@
                     showNotification('Please upload a document first', 'error');
                     return;
                 }
+                const button = document.getElementById('generateBtn');
+                button.disabled = true;
                 try {
-                    text = await readDocument(selectedDocument);
-                    if (!text.trim()) {
-                        showNotification('Document is empty or could not be read', 'error');
-                        return;
-                    }
+                    const documentText = await readDocumentText(selectedDocument);
+                    text = documentText.text;
+                    if (documentText.warning) showNotification(documentText.warning, 'info');
                 } catch (error) {
-                    showNotification('Failed to read document', 'error');
+                    showNotification(error.message, 'error');
                     return;
+                } finally {
+                    button.disabled = false;
                 }
             }
 

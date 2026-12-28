@@ -402,29 +402,6 @@ Generate a well-structured, professional summary following the exact format spec
         except:
             return 0.90
 
-    def summarize_document(self, file_path, summary_type="executive", length="medium", output_language="auto"):
-        """Summarize a document file with language support"""
-        try:
-            # Try different encodings
-            encodings = ['utf-8', 'latin-1', 'cp1252']
-            text = None
-            
-            for encoding in encodings:
-                try:
-                    with open(file_path, 'r', encoding=encoding) as f:
-                        text = f.read()
-                    break
-                except UnicodeDecodeError:
-                    continue
-            
-            if text is None:
-                raise ValueError("Could not read file with any supported encoding")
-                
-            return self.summarize(text, summary_type, length, True, output_language)
-        except Exception as e:
-            logger.error(f"Document summarization failed: {str(e)}")
-            return {"success": False, "error": str(e)}
-
     def get_supported_languages(self):
         """Return list of supported languages"""
         return self.LANGUAGE_MAP
