@@ -5,7 +5,7 @@ import logging
 import mimetypes
 import shutil
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from io import BytesIO
 
@@ -26,7 +26,7 @@ from models import *
 # Import AI modules
 from modules.transcription import TranscriptionModule
 from modules.summarizer_module import SummarizerModule
-from modules.action_item_module import ActionItemModule
+from modules.action_item_module import ActionItemModule, ExtractionError
 from modules.sentiment_module import SentimentModule
 from modules.translation_module import TranslationModule
 from modules.live_transcription_module import live_transcriber
@@ -1706,8 +1706,14 @@ def extract_action_items():
     if not transcript_text:
         return jsonify({"success": False, "error": "Transcript required"}), 400
 
+    # "Friday" is counted from the day of the meeting; pasted text counts from today
+    transcript = Transcript.query.filter_by(id=transcript_id, user_id=session['user_id']).first()
+    meeting_date = None
+    if transcript and transcript.created_at:
+        meeting_date = transcript.created_at.replace(tzinfo=timezone.utc).astimezone().date()
+
     try:
-        items = action_extractor.extract(transcript_text, output_language)
+        items = action_extractor.extract(transcript_text, output_language, meeting_date)
         
         if not items:
             return jsonify({
@@ -1719,25 +1725,15 @@ def extract_action_items():
         
         task_list = []
         for item in items:
-            deadline = None
-            if item.deadline:
-                try:
-                    deadline = datetime.strptime(item.deadline, '%Y-%m-%d')
-                except:
-                    try:
-                        deadline = datetime.strptime(item.deadline, '%d/%m/%Y')
-                    except:
-                        pass
-            
             task = Task(
                 user_id=session['user_id'],
-                transcript_id=transcript_id,
+                transcript_id=transcript.id if transcript else None,
                 title=item.task[:255],
-                assignee=item.assignee or 'Unassigned',
-                priority=item.priority or 'medium',
+                assignee=(item.assignee or 'Unassigned')[:100],
+                priority=item.priority,
                 status='pending',
                 source_text=item.source_text[:500] if item.source_text else None,
-                deadline=deadline,
+                deadline=datetime.combine(item.deadline, datetime.min.time()) if item.deadline else None,
                 language=output_language
             )
             
@@ -1753,20 +1749,13 @@ def extract_action_items():
         
         return jsonify({
             "success": True,
-            "items": [
-                {
-                    "task": i.task,
-                    "assignee": i.assignee,
-                    "deadline": i.deadline,
-                    "priority": i.priority,
-                    "source_text": i.source_text
-                }
-                for i in items
-            ],
+            "items": [item.to_dict() for item in items],
             "tasks": task_list,
             "message": f"Extracted {len(items)} action items in {lang_name}"
         })
         
+    except ExtractionError as e:
+        return jsonify({"success": False, "error": str(e)}), 503
     except Exception as e:
         logger.error(f"Action items extraction error: {str(e)}")
         db.session.rollback()

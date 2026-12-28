@@ -5,7 +5,7 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from dotenv import load_dotenv
 from groq import Groq
 
@@ -19,12 +19,16 @@ logger = logging.getLogger(__name__)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 
+class ExtractionError(Exception):
+    """The AI could not read the transcript; the message is shown to the user"""
+
+
 @dataclass
 class ActionItem:
     """Data class for action items/tasks extracted from transcripts"""
     task: str
     assignee: Optional[str] = None
-    deadline: Optional[str] = None
+    deadline: Optional[date] = None
     priority: Optional[str] = None
     source_text: str = ""
     
@@ -32,7 +36,7 @@ class ActionItem:
         return {
             'task': self.task,
             'assignee': self.assignee,
-            'deadline': self.deadline,
+            'deadline': self.deadline.isoformat() if self.deadline else None,
             'priority': self.priority,
             'source_text': self.source_text
         }
@@ -64,96 +68,77 @@ class ActionItemModule:
         self.model = Config.GROQ_MODEL
         logger.info("ActionItemModule initialized with full language support")
 
-    def extract(self, transcript: str, output_language: str = 'en') -> List[ActionItem]:
-        """Extract action items with full multi-language output support"""
+    def extract(self, transcript: str, output_language: str = 'en', meeting_date: Optional[date] = None) -> List[ActionItem]:
+        """
+        Extract action items with full multi-language output support
+
+        Deadlines such as "Friday" are counted from meeting_date (default: today).
+        Raises ExtractionError if any part of the transcript could not be read.
+        """
         if not transcript or not transcript.strip():
             return []
 
+        meeting_date = meeting_date or date.today()
         output_lang_name = self.LANGUAGE_MAP.get(output_language, 'English')
+        system_prompt = self._get_system_prompt(output_language, output_lang_name)
         items = []
         for part in split_for_model(transcript):
-            for item in self._extract_part(part, output_language, output_lang_name, items):
-                if not any(item.task.casefold() == found.task.casefold() for found in items):
+            prompt = self._build_extraction_prompt(part, output_lang_name, items, meeting_date)
+            for data in self._request_items(system_prompt, prompt):
+                item = self._to_action_item(data)
+                is_new = not any(item.task.casefold() == found.task.casefold() for found in items)
+                if len(item.task) > 5 and is_new:
                     items.append(item)
 
         logger.info(f"Extracted {len(items)} action items in {output_lang_name}")
         return items
 
-    def _extract_part(self, transcript, output_language, output_lang_name, found) -> List[ActionItem]:
-        """Extract action items from one part, leaving out those already found"""
-        try:
-            prompt = self._build_extraction_prompt(transcript, output_lang_name, found)
-            system_prompt = self._get_system_prompt(output_language, output_lang_name)
-            
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.2,
-                max_tokens=3000,
-                **completion_options(self.model)
-            )
+    def _request_items(self, system_prompt: str, prompt: str) -> List[Dict[str, Any]]:
+        """Ask the AI for the items in one part, trying again once if the answer is unreadable"""
+        for _ in range(2):
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.2,
+                    max_tokens=3000,
+                    **completion_options(self.model)
+                )
+            except Exception as e:
+                logger.error(f"Extraction error: {str(e)}")
+                raise ExtractionError(
+                    "The AI service is not available right now, so no tasks were saved. Please try again in a minute."
+                ) from e
 
             items_data = self._parse_json_response(response.choices[0].message.content or '')
-            if items_data is None:
-                logger.warning("Action item response was not valid JSON")
-                return self._fallback_extraction(transcript)
-            
-            items = []
-            for item in items_data:
-                action_item = ActionItem(
-                    task=str(item["task"]).strip(),
-                    assignee=item.get("assignee"),
-                    deadline=item.get("deadline"),
-                    priority=item.get("priority"),
-                    source_text=item.get("source_text", "")
-                )
-                if len(action_item.task) > 5:
-                    items.append(action_item)
-            return items
+            if items_data is not None:
+                return items_data
+            logger.warning("Action item response was not valid JSON")
 
-        except Exception as e:
-            logger.error(f"Extraction error: {str(e)}")
-            return self._fallback_extraction(transcript)
+        raise ExtractionError("The AI gave an unreadable answer, so no tasks were saved. Please try again.")
 
-    def _detect_language(self, text: str) -> str:
-        """Detect input language using Unicode ranges"""
+    def _to_action_item(self, data: Dict[str, Any]) -> ActionItem:
+        """Turn one answer from the AI into a clean action item"""
         try:
-            # Indian language Unicode ranges
-            devanagari = re.compile(r'[\u0900-\u097F]')  # Hindi, Marathi, etc.
-            tamil = re.compile(r'[\u0B80-\u0BFF]')
-            telugu = re.compile(r'[\u0C00-\u0C7F]')
-            bengali = re.compile(r'[\u0980-\u09FF]')
-            gujarati = re.compile(r'[\u0A80-\u0AFF]')
-            kannada = re.compile(r'[\u0C80-\u0CFF]')
-            malayalam = re.compile(r'[\u0D00-\u0D7F]')
-            punjabi = re.compile(r'[\u0A00-\u0A7F]')
-            odia = re.compile(r'[\u0B00-\u0B7F]')
-            assamese = re.compile(r'[\u0980-\u09FF]')
-            
-            counts = {
-                'hi': len(devanagari.findall(text)),
-                'ta': len(tamil.findall(text)),
-                'te': len(telugu.findall(text)),
-                'bn': len(bengali.findall(text)),
-                'gu': len(gujarati.findall(text)),
-                'kn': len(kannada.findall(text)),
-                'ml': len(malayalam.findall(text)),
-                'pa': len(punjabi.findall(text)),
-                'or': len(odia.findall(text)),
-                'as': len(assamese.findall(text)),
-                'en': len(re.findall(r'[a-zA-Z]', text))
-            }
-            
-            # Find language with highest count
-            max_lang = max(counts, key=counts.get)
-            if counts[max_lang] > 20:
-                return max_lang
-            return 'en'
-        except:
-            return 'en'
+            deadline = date.fromisoformat(str(data.get("deadline") or '')[:10])
+        except ValueError:
+            deadline = None
+
+        assignee = data.get("assignee") or ''
+        if isinstance(assignee, list):
+            assignee = ', '.join(str(name) for name in assignee)
+
+        priority = str(data.get("priority") or '').lower()
+        return ActionItem(
+            task=str(data["task"]).strip(),
+            assignee=str(assignee).strip() or None,
+            deadline=deadline,
+            priority=priority if priority in ('high', 'medium', 'low') else 'medium',
+            source_text=str(data.get("source_text") or '')
+        )
 
     def _get_system_prompt(self, output_lang: str, output_lang_name: str) -> str:
         """System prompt with output language instruction"""
@@ -165,7 +150,7 @@ Rules:
 - Extract ONLY real action items (future tasks someone will do)
 - Each task must start with a verb
 - Include assignee if mentioned
-- Include deadline if mentioned
+- Include deadline if mentioned, always as a YYYY-MM-DD date
 - Set priority: high/medium/low based on urgency
 - Include the exact source text
 
@@ -199,14 +184,28 @@ Return ONLY valid JSON array. No other text."""
         
         return prompt + lang_instructions.get(output_lang, "")
 
-    def _build_extraction_prompt(self, transcript: str, output_lang_name: str, found: List[ActionItem]) -> str:
+    def _build_extraction_prompt(self, transcript: str, output_lang_name: str, found: List[ActionItem], meeting_date: date) -> str:
         """Build extraction prompt with full language support"""
         already_found = ""
         if found:
             tasks = "\n".join(f"- {item.task}" for item in found[-40:])
             already_found = f"\nThese tasks were already found earlier in the meeting. Do not repeat them:\n{tasks}\n"
+        # Listing the dates is more reliable than asking the AI to count days
+        days = [meeting_date + timedelta(days=offset) for offset in range(15)]
+        calendar = "\n".join(f"{day:%A} {day.isoformat()}" for day in days)
+
         return f"""
 Extract action items from the transcript below.
+
+The meeting took place on {meeting_date:%A} {meeting_date.isoformat()}. The days from then on are:
+{calendar}
+
+Write each deadline as a YYYY-MM-DD date:
+- A weekday such as "Friday" or "by Friday" means the first one after the meeting day.
+- "Next Friday" or "Friday next week" means the one in the following Monday-to-Sunday week.
+- "End of the week" means Friday, and "end of the month" means the last day of that month.
+- A date without a year is the next time that date comes after the meeting.
+- Use null if there is no deadline, or if it is too vague for a date, such as "soon".
 
 IMPORTANT: Output the tasks in {output_lang_name} language.
 {already_found}
@@ -218,9 +217,9 @@ Return ONLY valid JSON array. Example:
   {{
     "task": "Send the report",
     "assignee": "John",
-    "deadline": "Friday",
+    "deadline": "{days[2].isoformat()}",
     "priority": "high",
-    "source_text": "John will send the report by Friday"
+    "source_text": "John will send the report by {days[2]:%A}"
   }}
 ]
 
@@ -247,24 +246,6 @@ Extract action items in {output_lang_name}:
             except:
                 pass
             return None
-
-    def _fallback_extraction(self, transcript: str) -> List[ActionItem]:
-        """Fallback extraction using regex"""
-        items = []
-        sentences = re.split(r'[.!?।॥]+', transcript)
-        action_words = ['will', 'need to', 'must', 'should', 'करेंगे', 'करना है', 'चाहिए', 'செய்வார்கள்', 'చేస్తారు', 'করবে']
-        
-        for sentence in sentences[:15]:
-            sentence = sentence.strip()
-            if len(sentence) > 15 and any(w in sentence.lower() for w in action_words):
-                items.append(ActionItem(
-                    task=sentence[:150],
-                    assignee=None,
-                    deadline=None,
-                    priority='medium',
-                    source_text=sentence
-                ))
-        return items[:10]
 
     def get_supported_languages(self) -> Dict[str, str]:
         """Return all supported languages"""
