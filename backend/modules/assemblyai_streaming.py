@@ -8,7 +8,6 @@ Turn events back to the client and LiveTranscriptionModule.
 import json
 import logging
 import threading
-import time
 from queue import Empty, Queue
 from typing import Callable, Dict, Optional
 from urllib.parse import urlencode
@@ -49,6 +48,9 @@ class AssemblyAIStreamingSession:
         self._sender_thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._connected = threading.Event()
+        self._terminated = threading.Event()
+        self._unfinished_text = ""
+        self._text_lock = threading.Lock()
         self.assemblyai_session_id: Optional[str] = None
 
     def _build_url(self) -> str:
@@ -66,13 +68,13 @@ class AssemblyAIStreamingSession:
         url = self._build_url()
 
         def on_open(ws):
-            self._connected.set()
             self._sender_thread = threading.Thread(
                 target=self._send_audio_loop,
                 args=(ws,),
                 daemon=True,
             )
             self._sender_thread.start()
+            self._connected.set()
             logger.info("AssemblyAI streaming connected (model=%s)", self.speech_model)
 
         def on_message(ws, message):
@@ -91,7 +93,10 @@ class AssemblyAIStreamingSession:
                 text = (data.get("transcript") or "").strip()
                 if not text:
                     return
-                if data.get("end_of_turn"):
+                finished = bool(data.get("end_of_turn"))
+                with self._text_lock:
+                    self._unfinished_text = "" if finished else text
+                if finished:
                     if self.on_final:
                         self.on_final(text, float(data.get("confidence", 1.0) or 1.0))
                 elif self.on_partial:
@@ -101,6 +106,7 @@ class AssemblyAIStreamingSession:
                     "AssemblyAI stream terminated (audio=%ss)",
                     data.get("audio_duration_seconds"),
                 )
+                self._terminated.set()
             elif msg_type == "Error":
                 err = data.get("error") or data.get("message") or "AssemblyAI streaming error"
                 logger.error("AssemblyAI streaming error: %s", err)
@@ -115,10 +121,13 @@ class AssemblyAIStreamingSession:
         def on_close(ws, close_status_code, close_msg):
             self._connected.clear()
             self._stop_event.set()
+            self._terminated.set()
+            self._keep_unfinished_text()
             logger.info("AssemblyAI WebSocket closed: %s %s", close_status_code, close_msg)
 
         self._stop_event.clear()
         self._connected.clear()
+        self._terminated.clear()
         self._ws = websocket.WebSocketApp(
             url,
             header={"Authorization": self.api_key},
@@ -151,16 +160,27 @@ class AssemblyAIStreamingSession:
         if pcm_bytes and not self._stop_event.is_set() and self._connected.is_set():
             self._audio_queue.put(pcm_bytes)
 
+    def _keep_unfinished_text(self) -> None:
+        """Save the words of a turn that never got its final version."""
+        with self._text_lock:
+            text, self._unfinished_text = self._unfinished_text, ""
+        if text and self.on_final:
+            self.on_final(text, 0.0)
+
     def stop(self) -> None:
-        self._stop_event.set()
+        """Send the remaining audio, then wait for the last finished text."""
         self._audio_queue.put(None)
+        if self._sender_thread and self._sender_thread.is_alive():
+            self._sender_thread.join(timeout=3.0)
+        self._stop_event.set()
 
         if self._ws and getattr(self._ws, "sock", None) and self._ws.sock.connected:
             try:
                 self._ws.send(json.dumps({"type": "Terminate"}))
             except Exception:
                 pass
-            time.sleep(0.3)
+            # AssemblyAI sends the final text of the open turn before "Termination"
+            self._terminated.wait(timeout=6.0)
             try:
                 self._ws.close()
             except Exception:
@@ -169,6 +189,7 @@ class AssemblyAIStreamingSession:
         if self._ws_thread and self._ws_thread.is_alive():
             self._ws_thread.join(timeout=3.0)
 
+        self._keep_unfinished_text()
         self._connected.clear()
 
 
