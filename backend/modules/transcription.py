@@ -205,7 +205,10 @@ class TranscriptionModule:
                 return data
 
             if data["status"] == "error":
-                raise Exception(data.get("error") or "Unknown error occurred")
+                error = data.get("error") or "Unknown error occurred"
+                if "transcoding failed" in error.lower():
+                    error = "This file could not be read as audio or video. It may be damaged or a different kind of file."
+                raise Exception(error)
 
             logger.debug(f"Transcription {data['status']}...")
             if fast_poll:

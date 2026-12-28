@@ -97,7 +97,7 @@ async function processYouTubeUrl(url) {
 
         currentTranscript = result.transcript;
         syncCurrentTranscriptId(result.db_id || null);
-        currentAudioUrl = null;
+        currentAudioUrl = result.audio_url || null;
 
         displayTranscript(result.transcript);
 
@@ -311,7 +311,8 @@ function computeTranscriptMetrics(transcript, languageNameOverride = null) {
     }
 
     let confidenceLabel = '—';
-    if (meta.confidence != null && meta.confidence !== '') {
+    // Captions come without a measured confidence
+    if (meta.source !== 'youtube_captions' && meta.confidence != null && meta.confidence !== '') {
         const raw = Number(meta.confidence);
         if (!Number.isNaN(raw)) {
             const pct = raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
@@ -390,7 +391,11 @@ function displayTranscript(transcript, languageName = null) {
     document.getElementById('resultsActions').style.display = 'flex';
     document.getElementById('quickModules').style.display = 'flex';
     document.getElementById('languageInfoBar').style.display = 'flex';
-    document.getElementById('audioPlayer').style.display = 'flex';
+    // Transcripts made from captions have no recording to play
+    const audio = document.getElementById('transcriptAudio');
+    if (!currentAudioUrl) audio.removeAttribute('src');
+    else if (audio.getAttribute('src') !== currentAudioUrl) audio.src = currentAudioUrl;
+    document.getElementById('audioPlayer').style.display = currentAudioUrl ? 'flex' : 'none';
 }
 
 // ========== SHOW ALL TRANSCRIPTS MODAL ==========
@@ -484,11 +489,12 @@ async function startTranscription() {
 
     const formData = new FormData();
     formData.append('audio', selectedFile);
+    let interval;
     formData.append('language', document.getElementById('autoDetect').checked ? 'auto' : document.getElementById('languageSelect').value);
 
     try {
         let progress = 0;
-        const interval = setInterval(() => { progress += 5; if(progress <= 90) { progressBar.style.width = `${progress}%`; progressPercentage.textContent = `${progress}%`; } }, 500);
+        interval = setInterval(() => { progress += 5; if(progress <= 90) { progressBar.style.width = `${progress}%`; progressPercentage.textContent = `${progress}%`; } }, 500);
 
         const response = await fetch('/api/transcribe', { method: 'POST', body: formData });
         clearInterval(interval);
@@ -511,7 +517,9 @@ async function startTranscription() {
             }, 500);
         }
     } catch (error) {
-        showNotification('Error: ' + error.message, 'error');
+        clearInterval(interval);
+        progressSection.style.display = 'none';
+        showNotification(error.message, 'error');
     } finally { transcribeBtn.disabled = false; }
 }
 
@@ -577,12 +585,8 @@ async function loadTranscriptFromDB(id) {
             currentTranscript = data.transcript.full_data;
             currentTranscript.speakerNames = data.transcript.speaker_mapping || {};
             syncCurrentTranscriptId(data.transcript.id);
+            currentAudioUrl = data.transcript.audio_url || null;
             displayTranscript(currentTranscript);
-            if (data.transcript.audio_url) {
-                currentAudioUrl = data.transcript.audio_url;
-                const audioElement = document.getElementById('transcriptAudio');
-                if (audioElement) audioElement.src = currentAudioUrl;
-            }
             showNotification('Transcript loaded!', 'success');
             document.querySelector('.results-card').scrollIntoView({ behavior: 'smooth' });
         }

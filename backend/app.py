@@ -2117,6 +2117,7 @@ def process_youtube():
             "thumbnail": result['thumbnail'],
             "detected_language": transcript['metadata']['language'],
             "language_name": transcript['metadata']['language_name'],
+            "audio_url": f"/api/transcripts/{db_transcript.id}/audio",
             "processing_method": result.get('method', 'assemblyai'),
             "message": "Transcribed with AssemblyAI (audio download — slower than captions).",
         })
