@@ -1,0 +1,48 @@
+{# Small pieces used on several pages #}
+
+{% macro stats(items) %}
+<section class="panel stats" aria-label="Totals">
+    {% for id, value, label in items %}
+    <div class="stat-card"><strong id="{{ id }}">{{ value }}</strong><span>{{ label }}</span></div>
+    {% endfor %}
+</section>
+{% endmacro %}
+
+{% macro progress(text) %}
+<div class="progress-container" id="progressSection" style="display: none">
+    <div class="progress-line"><div class="progress-status" id="progressStatus">{{ text }}</div><span class="muted" id="progressPercentage">0%</span></div>
+    <div class="bar"><div id="progressBar" style="width: 0"></div></div>
+</div>
+{% endmacro %}
+
+{% set languages = {
+    "hi": "Hindi (हिन्दी)", "mr": "Marathi (मराठी)", "ta": "Tamil (தமிழ்)", "te": "Telugu (తెలుగు)", "bn": "Bengali (বাংলা)",
+    "gu": "Gujarati (ગુજરાતી)", "kn": "Kannada (ಕನ್ನಡ)", "ml": "Malayalam (മലയാളം)", "pa": "Punjabi (ਪੰਜਾਬੀ)",
+    "or": "Odia (ଓଡ଼ିଆ)", "as": "Assamese (অসমীয়া)", "ur": "Urdu (اردو)",
+    "en": "English", "es": "Spanish (Español)", "fr": "French (Français)", "de": "German (Deutsch)", "it": "Italian (Italiano)",
+    "pt": "Portuguese (Português)", "ru": "Russian (Русский)", "ja": "Japanese (日本語)", "ko": "Korean (한국어)", "zh": "Chinese (中文)",
+    "ar": "Arabic (العربية)", "nl": "Dutch (Nederlands)", "pl": "Polish (Polski)", "tr": "Turkish (Türkçe)", "vi": "Vietnamese (Tiếng Việt)", "th": "Thai (ไทย)",
+} %}
+{% set indian = ["hi", "mr", "ta", "te", "bn", "gu", "kn", "ml", "pa"] %}
+{% set world = ["en", "es", "fr", "de", "ja", "zh"] %}
+{% set more_indian = ["or", "as", "ur"] %}
+{% set more_world = ["it", "pt", "ru", "ko", "ar"] %}
+
+{% macro language_options(selected="hi", indian_codes=indian, world_codes=world) %}
+{% for heading, codes in [("Indian languages", indian_codes), ("Other languages", world_codes)] %}
+<optgroup label="{{ heading }}">
+    {% for code in codes %}<option value="{{ code }}"{% if code == selected %} selected{% endif %}>{{ languages[code] }}</option>
+    {% endfor %}
+</optgroup>
+{% endfor %}
+{% endmacro %}
+
+{% macro downloads(call, formats) %}
+<div class="download-dropdown">
+    <button class="action-btn"><i class="fas fa-download"></i> Download</button>
+    <div class="dropdown-content">
+        {% for format, label in formats %}<button onclick="{{ call }}('{{ format }}')">{{ label }}</button>
+        {% endfor %}
+    </div>
+</div>
+{% endmacro %}

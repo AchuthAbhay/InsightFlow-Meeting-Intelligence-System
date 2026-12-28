@@ -1,0 +1,36 @@
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; padding: 0; }
+.stats div { padding: 22px; }
+.stats div + div { border-left: 1px solid var(--line); }
+.stats strong { display: block; font-size: clamp(34px, 3.8vw, 52px); font-weight: 300; letter-spacing: -.05em; line-height: 1.1; }
+.stats span { color: var(--muted); font-size: 15px; }
+.grid { display: grid; grid-template-columns: 7fr 5fr; gap: 16px; }
+.grid .wide { grid-column: 1 / -1; }
+
+.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.bars div { text-align: center; }
+.bars .column { display: flex; flex-direction: column; justify-content: end; height: 190px; }
+.bars .column i { height: calc(var(--share) * 160px); min-height: 2px; border-radius: 7px 7px 0 0; background: linear-gradient(#8d8987, rgba(141, 137, 135, .12)); }
+.bars .today .column i { background: linear-gradient(var(--accent), rgba(255, 125, 63, .1)); }
+.bars span { color: var(--muted); font-size: 14px; }
+
+.meter { display: grid; grid-template-columns: 72px 1fr 44px; align-items: center; gap: 12px; padding: 10px 0; font-size: 15px; }
+.meter > i { height: 8px; border-radius: 9px; background: var(--glass-soft); }
+.meter > i::before { content: ''; display: block; width: calc(var(--share) * 100%); height: 100%; border-radius: 9px; background: var(--color, var(--accent)); }
+.meter b { font-weight: 500; text-align: right; }
+
+.item { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-inline: -10px; padding: 12px 10px; border-radius: 10px; }
+.item:hover { background: var(--glass-soft); }
+.item strong { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.item small { color: var(--muted); font-size: 14px; }
+.item .tag { flex: none; border-color: var(--line); color: var(--muted); }
+.item .tag.high { border-color: var(--accent); color: var(--accent); }
+
+@media (max-width: 1080px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats div { padding: 18px; }
+    .stats div:nth-child(3) { border-left: 0; }
+    .stats div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+    .actions .button { flex: 1 1 40%; padding-inline: 12px; }
+}

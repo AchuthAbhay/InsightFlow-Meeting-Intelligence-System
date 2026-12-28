@@ -35,15 +35,14 @@
     <div class="ai-chat-shell">
       <aside class="ai-sidebar">
         <div class="ai-surface ai-sidebar-panel">
-          <div class="ai-section-label">SEARCH:</div>
+          <label class="ai-section-label" for="ai-scope-select">Search in</label>
           <div class="ai-select-wrap">
             <select class="ai-scope-select" id="ai-scope-select">
               <option value="all">All transcripts</option>
             </select>
-            <i class="fas fa-chevron-down ai-select-icon" aria-hidden="true"></i>
           </div>
           <div class="ai-sidebar-copy">
-            Choose a single transcript for focused answers, or stay on all transcripts for broader retrieval.
+            Choose one meeting for a more exact answer.
           </div>
         </div>
 
@@ -62,12 +61,10 @@
         <div class="ai-surface ai-chat-card">
           <div class="ai-chat-topbar">
             <div class="ai-chat-header-left">
-              <div class="ai-chat-avatar">AI</div>
               <div>
-                <div class="ai-chat-title">AI Analyst</div>
+                <div class="ai-chat-title">Ask your meetings</div>
                 <div class="ai-chat-subtitle">
-                  <span class="ai-status-dot"></span>
-                  Transcript Q&A with retrieval context
+                  Answers come from your transcripts
                 </div>
               </div>
             </div>
@@ -87,13 +84,14 @@
                 class="ai-textarea"
                 placeholder="Ask about your transcripts..."
                 rows="1"
+                aria-label="Your question"
               ></textarea>
               <button class="ai-send-btn" id="ai-send" type="button" aria-label="Send">
                 <i class="fas fa-paper-plane" aria-hidden="true"></i>
               </button>
             </div>
             <div class="ai-input-footer">
-              <span class="ai-powered-by">Groq / Qdrant / Local Retrieval</span>
+              <span class="ai-powered-by">AI can be wrong. Check important answers.</span>
               <span class="ai-char-count" id="ai-char-count">0/${config.maxChars}</span>
             </div>
           </div>
@@ -229,12 +227,12 @@
 
     elements.transcriptList.innerHTML = state.transcripts.map(transcript => {
       const activeClass = transcript.id === state.selectedTranscriptId ? ' active' : '';
-      const preview = transcript.preview ? escapeHtml(trimText(transcript.preview, 120)) : 'Use this transcript as the active retrieval scope.';
+      const preview = transcript.preview ? escapeHtml(trimText(transcript.preview, 120)) : '';
       return `
         <button class="ai-transcript-item${activeClass}" type="button" data-id="${transcript.id}">
           <div class="ai-transcript-item-top">
             <span class="ai-transcript-title">${escapeHtml(transcript.title)}</span>
-            <span class="ai-transcript-badge">${transcript.id === state.selectedTranscriptId ? 'Active' : 'Scope'}</span>
+            <span class="ai-transcript-badge">${transcript.id === state.selectedTranscriptId ? 'Selected' : ''}</span>
           </div>
           <div class="ai-transcript-meta">${escapeHtml(transcript.subtitle || `Transcript #${transcript.id}`)}</div>
           <div class="ai-transcript-preview">${preview}</div>
@@ -254,7 +252,6 @@
       const roleClass = message.role === 'user' ? 'user' : 'assistant';
       return `
         <div class="ai-msg ${roleClass}">
-          <div class="ai-msg-avatar">${message.role === 'user' ? '<i class="fas fa-user"></i>' : '<i class="fas fa-brain"></i>'}</div>
           <div class="ai-msg-body">
             <div class="ai-msg-bubble">${escapeHtml(message.text)}</div>
             ${renderSources(message.sources)}
@@ -265,7 +262,6 @@
 
     const typingHtml = state.isTyping ? `
       <div class="ai-msg assistant">
-        <div class="ai-msg-avatar"><i class="fas fa-brain"></i></div>
         <div class="ai-msg-body">
           <div class="ai-msg-bubble">
             <div class="ai-typing-dots"><span></span><span></span><span></span></div>

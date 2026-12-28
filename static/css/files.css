@@ -1,0 +1,10 @@
+.scroll-list.tall { max-height: 640px; }
+.file-text { flex: 1; }
+.file-name { white-space: normal; overflow-wrap: anywhere; }
+.file-type { margin-left: 6px; font-weight: 400; }
+.preview-title { margin-bottom: 16px; font-size: 19px; overflow-wrap: anywhere; }
+.preview-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.meta-label { color: var(--muted); font-size: 14px; }
+.segment-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.segment-speaker { color: var(--accent); font-size: 14px; }
+.long-text { white-space: pre-wrap; line-height: 1.75; overflow-wrap: anywhere; }
