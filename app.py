@@ -29,6 +29,7 @@ from modules.action_item_module import ActionItemModule
 from modules.sentiment_module import SentimentModule
 from modules.translation_module import TranslationModule
 from modules.live_transcription_module import live_transcriber
+from modules.login_limiter import LoginLimiter
 from modules.assemblyai_streaming import (
     AssemblyAIStreamingSession,
     register_stream,
@@ -59,6 +60,7 @@ action_extractor = ActionItemModule()
 sentiment_analyzer = SentimentModule()
 translator = TranslationModule()
 youtube_processor = YouTubeProcessor()
+login_limiter = LoginLimiter()
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -232,9 +234,20 @@ def api_login():
     if not email or not password:
         return jsonify({"success": False, "error": "Email and password required"}), 400
     
+    wait_seconds = login_limiter.start_attempt(email[:255], request.remote_addr)
+    if wait_seconds:
+        minutes = (wait_seconds + 59) // 60
+        response = jsonify({
+            "success": False,
+            "error": f"Too many failed attempts. Try again in {minutes} minute{'s' if minutes != 1 else ''}."
+        })
+        response.headers["Retry-After"] = str(wait_seconds)
+        return response, 429
+    
     user = User.query.filter(db.func.lower(User.email) == email).first()
     
     if user and user.check_password(password):
+        login_limiter.login_succeeded(email[:255], request.remote_addr)
         session['user_id'] = user.id
         session['user_email'] = user.email
         session.permanent = remember
@@ -258,8 +271,6 @@ def api_signup():
     last_name = data.get('lastName', '')
     email = (data.get('email') or '').strip().lower()
     password = data.get('password', '')
-    security_level = data.get('securityLevel', 'standard')
-    security_pin = data.get('securityPin', '')
     use_case = data.get('useCase', 'work')
     newsletter = data.get('newsletter', False)
     
@@ -297,9 +308,7 @@ def api_signup():
             email_notifications=newsletter,
             desktop_notifications=True,
             theme='dark',
-            sidebar_collapsed=False,
-            security_level=security_level,
-            security_pin=security_pin if security_pin else None
+            sidebar_collapsed=False
         )
         
         db.session.add(user)
@@ -424,8 +433,7 @@ def get_user_profile():
             "email_notifications": settings.email_notifications,
             "desktop_notifications": settings.desktop_notifications,
             "theme": settings.theme,
-            "sidebar_collapsed": settings.sidebar_collapsed,
-            "security_level": getattr(settings, 'security_level', 'standard')
+            "sidebar_collapsed": settings.sidebar_collapsed
         }
     })
 
@@ -2070,7 +2078,7 @@ def process_youtube():
         
         user_id = session['user_id']
         audio_extension = os.path.splitext(temp_audio_path)[1] or '.mp3'
-        audio_filename = f"youtube_{result['video_id']}_{result['title'][:50].replace(' ', '_')}{audio_extension}"
+        audio_filename = secure_filename(f"youtube_{result['video_id']}_{result['title'][:50]}{audio_extension}")
         audio_path = get_local_file_path(user_id, audio_filename, 'audio')
         
         import shutil

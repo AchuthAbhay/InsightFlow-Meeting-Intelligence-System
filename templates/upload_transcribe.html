@@ -2251,22 +2251,7 @@
                 return;
             }
 
-            // YouTube URL detection
-            const youtubeRegex = /(youtube\.com\/watch\?v=|youtu\.be\/)([^&]+)/;
-            const match = url.match(youtubeRegex);
-            
-            if (match) {
-                await processYouTubeUrl(url);
-            } else {
-                const audioExt = url.match(/\.(mp3|wav|m4a|mp4)$/i);
-                if (audioExt) {
-                    currentAudioUrl = url;
-                    const fileName = url.split('/').pop() || 'external_audio';
-                    simulateTranscription(fileName);
-                } else {
-                    showNotification('Please provide a direct audio file URL or YouTube link', 'error');
-                }
-            }
+            await processYouTubeUrl(url);
         }
 
         function setYouTubeStatus(text, tone = 'muted') {
@@ -2289,7 +2274,7 @@
                 warn: '<i class="fas fa-download" style="margin-right:6px;color:#FCD34D;"></i>',
                 muted: '',
             };
-            el.innerHTML = `${icons[tone] || ''}${text}`;
+            el.innerHTML = `${icons[tone] || ''}${escapeHtml(text)}`;
         }
 
         async function processYouTubeUrl(url) {
@@ -2303,8 +2288,8 @@
                     processBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
                 }
 
-                setYouTubeStatus('Step 1/3: Checking YouTube captions (fast path)...', 'info');
-                showNotification('Processing YouTube link...', 'info');
+                setYouTubeStatus('Getting the transcript. This can take a few minutes for long recordings...', 'info');
+                showNotification('Processing link...', 'info');
 
                 const response = await fetch('/api/youtube/process', {
                     method: 'POST',
@@ -2349,25 +2334,6 @@
                     processBtn.innerHTML = '<i class="fas fa-link"></i> Process';
                 }
             }
-        }
-
-        function simulateTranscription(fileName) {
-            showNotification('Processing external URL...', 'info');
-            setTimeout(() => {
-                const mockTranscript = {
-                    segments: [
-                        { speaker: 'Speaker A', text: 'This is a sample transcription from the external URL.', start: 0, end: 5000 },
-                        { speaker: 'Speaker B', text: 'The system will process your audio file and provide accurate transcription.', start: 5000, end: 10000 },
-                        { speaker: 'Speaker A', text: 'Multiple languages are supported including Hindi, Marathi, Tamil, and more.', start: 10000, end: 15000 }
-                    ],
-                    metadata: { language: 'en', language_name: 'English', confidence: 0.95, total_words: 45 }
-                };
-                currentTranscript = mockTranscript;
-                syncCurrentTranscriptId(Date.now());
-                displayTranscript(mockTranscript, 'English');
-                showNotification('Transcription completed!', 'success');
-                loadTranscripts();
-            }, 2000);
         }
 
         // ========== WORD/SENTENCE HIGHLIGHTING ==========

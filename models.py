@@ -56,9 +56,6 @@ class UserSettings(db.Model):
     theme = db.Column(db.String(20), default='dark')
     sidebar_collapsed = db.Column(db.Boolean, default=False)
     
-    security_level = db.Column(db.String(20), default='standard')
-    security_pin = db.Column(db.String(10), nullable=True)
-    
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -188,8 +188,6 @@ Key fields:
 - `desktop_notifications`
 - `theme`
 - `sidebar_collapsed`
-- `security_level`
-- `security_pin`
 
 ### `Transcript`
 

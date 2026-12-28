@@ -3,14 +3,22 @@
 import json
 import os
 import re
+import uuid
 import yt_dlp
 import logging
 import tempfile
 from datetime import datetime
+from urllib.parse import parse_qs, unquote, urlsplit
 
+from config import Config
+from modules.safe_download import download_public_file
 from modules.youtube_transcript_api import YouTubeTranscriptAPI
 
 logger = logging.getLogger(__name__)
+
+YOUTUBE_HOSTS = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'}
+MEDIA_EXTENSIONS = ('.mp3', '.wav', '.m4a', '.mp4')
+
 
 class YouTubeProcessor:
     """Process YouTube videos and extract audio for transcription"""
@@ -39,18 +47,16 @@ class YouTubeProcessor:
         so uploads to the transcription provider stay smaller and faster.
         
         Args:
-            url: YouTube URL or any video URL
+            url: YouTube URL or a direct link to an audio/video file
             output_path: Path to save audio file (optional)
         
         Returns:
             dict: Contains file path, title, duration, etc.
         """
         try:
-            # Validate URL
-            if not self._is_valid_url(url):
-                raise ValueError("Invalid URL")
-
-            video_id = self._extract_video_id(url)
+            url, video_id = self._parse_link(url)
+            if not video_id:
+                return self._download_media_link(url)
 
             # Create temp file path
             if not output_path:
@@ -101,7 +107,7 @@ class YouTubeProcessor:
                     'title': title,
                     'duration': duration,
                     'url': url,
-                    'video_id': video_id or 'external',
+                    'video_id': video_id,
                     'uploader': info.get('uploader', 'Unknown'),
                     'thumbnail': info.get('thumbnail', ''),
                 }
@@ -119,17 +125,16 @@ class YouTubeProcessor:
         Order: timedtext API -> yt-dlp subtitles -> audio download for AssemblyAI.
         """
         try:
-            if not self._is_valid_url(url):
-                raise ValueError("Invalid URL")
-
-            video_id = self._extract_video_id(url)
+            url, video_id = self._parse_link(url)
+            if not video_id:
+                return self._download_media_link(url)
 
             transcript_result = self.transcript_api.extract_transcript(url, preferred_lang=preferred_lang)
             if transcript_result.get('success'):
                 transcript_result.setdefault('method', 'youtube_captions')
 
             if not transcript_result.get('success'):
-                ytdlp_result = self._extract_subtitles_with_ytdlp(url, preferred_lang=preferred_lang)
+                ytdlp_result = self._extract_subtitles_with_ytdlp(url, video_id, preferred_lang=preferred_lang)
                 if ytdlp_result.get('success'):
                     transcript_result = ytdlp_result
 
@@ -146,7 +151,7 @@ class YouTubeProcessor:
                 transcript = {
                     'segments': segments,
                     'metadata': {
-                        'id': video_id or '',
+                        'id': video_id,
                         'duration': duration,
                         'duration_formatted': self._format_duration(duration),
                         'total_words': total_words,
@@ -163,7 +168,7 @@ class YouTubeProcessor:
                 return {
                     'success': True,
                     'transcript': transcript,
-                    'video_id': video_id or 'youtube',
+                    'video_id': video_id,
                     'title': transcript_result.get('title') or info.get('title', 'YouTube Video'),
                     'duration': duration,
                     'uploader': info.get('uploader', 'Unknown') if info.get('success') else 'Unknown',
@@ -182,36 +187,64 @@ class YouTubeProcessor:
                 'error': str(e)
             }
     
-    def _is_valid_url(self, url):
-        """Check if URL is valid"""
-        youtube_patterns = [
-            r'(youtube\.com\/watch\?v=)',
-            r'(youtu\.be\/)',
-            r'(youtube\.com\/shorts\/)',
-        ]
-        
-        for pattern in youtube_patterns:
-            if re.search(pattern, url):
-                return True
-        
-        # Also accept direct audio/video URLs
-        if re.search(r'\.(mp3|wav|m4a|mp4)$', url):
-            return True
-            
-        return False
+    def _parse_link(self, url):
+        """
+        Check a link given by the user.
 
-    def _extract_video_id(self, url):
-        patterns = [
-            r'(?:youtube\.com\/watch\?v=)([^&]+)',
-            r'(?:youtu\.be\/)([^?]+)',
-            r'(?:youtube\.com\/shorts\/)([^?]+)',
-        ]
+        Returns (url, video_id). YouTube links are rebuilt from the video id, so
+        nothing else in the original link is used. Direct media links have no id.
+        """
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or '').lower()
+        if parts.scheme not in ('http', 'https') or not host:
+            raise ValueError('Please enter a full link starting with http:// or https://')
 
-        for pattern in patterns:
-            match = re.search(pattern, url)
-            if match:
-                return match.group(1)
-        return None
+        video_id = None
+        if host in YOUTUBE_HOSTS:
+            if parts.path == '/watch':
+                video_id = parse_qs(parts.query).get('v', [''])[0]
+            else:
+                match = re.match(r'/(?:shorts|live|embed)/([^/]+)', parts.path)
+                video_id = match.group(1) if match else ''
+        elif host in ('youtu.be', 'www.youtu.be'):
+            video_id = parts.path.strip('/')
+
+        if video_id is not None:
+            if not re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id):
+                raise ValueError('This is not a link to a YouTube video')
+            return f'https://www.youtube.com/watch?v={video_id}', video_id
+
+        if parts.path.lower().endswith(MEDIA_EXTENSIONS):
+            return url.strip(), None
+        raise ValueError('Use a YouTube link, or a direct link to an mp3, wav, m4a or mp4 file')
+
+    def _media_link_title(self, url):
+        name = unquote(urlsplit(url).path).rsplit('/', 1)[-1]
+        return os.path.splitext(name)[0] or 'Audio from link'
+
+    def _download_media_link(self, url):
+        """Download a direct link to an audio or video file"""
+        extension = os.path.splitext(urlsplit(url).path)[1].lower()
+        file_id = f'link_{uuid.uuid4().hex[:12]}'
+        path = os.path.join(self.temp_dir, file_id + extension)
+        try:
+            download_public_file(url, path, Config.MAX_CONTENT_LENGTH)
+        except Exception as e:
+            logger.warning('Media link failed: %s', e)
+            if os.path.exists(path):
+                os.remove(path)
+            return {'success': False, 'error': str(e)}
+
+        return {
+            'success': True,
+            'audio_path': path,
+            'title': self._media_link_title(url),
+            'duration': 0,
+            'url': url,
+            'video_id': file_id,
+            'uploader': 'Unknown',
+            'thumbnail': '',
+        }
 
     def _estimate_duration_from_segments(self, segments):
         if not segments:
@@ -236,13 +269,9 @@ class YouTubeProcessor:
                 ordered.append(code)
         return ordered
 
-    def _extract_subtitles_with_ytdlp(self, url, preferred_lang=None):
+    def _extract_subtitles_with_ytdlp(self, url, video_id, preferred_lang=None):
         """Download subtitle JSON via yt-dlp without fetching full audio."""
         import glob
-
-        video_id = self._extract_video_id(url)
-        if not video_id:
-            return {'success': False, 'error': 'Invalid YouTube URL'}
 
         temp_base = os.path.join(
             self.temp_dir,
@@ -316,6 +345,17 @@ class YouTubeProcessor:
     def get_video_info(self, url):
         """Get video information without downloading"""
         try:
+            url, video_id = self._parse_link(url)
+            if not video_id:
+                return {
+                    'success': True,
+                    'title': self._media_link_title(url),
+                    'duration': 0,
+                    'uploader': 'Unknown',
+                    'views': 0,
+                    'thumbnail': ''
+                }
+
             ydl_opts = {
                 'quiet': True,
                 'no_warnings': True,
