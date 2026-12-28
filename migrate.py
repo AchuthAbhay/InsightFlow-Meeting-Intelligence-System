@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app import app
 from extensions import db
 from models import *
+from set_password import prompt_new_password
 
 def ensure_instance_dir():
     instance_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'instance')
@@ -23,6 +24,14 @@ def init_db():
     with app.app_context():
         ensure_instance_dir()
         print(f"📊 Database URI: {app.config['SQLALCHEMY_DATABASE_URI']}")
+        
+        print("⚠️  This permanently deletes ALL users, transcripts, summaries and tasks.")
+        if input("Type 'delete everything' to continue: ").strip() != 'delete everything':
+            print("Cancelled. Nothing was changed.")
+            return False
+        
+        print("👤 Choose a password for admin@insightflow.com")
+        admin_password = prompt_new_password()
         
         print("🗑️  Dropping all tables...")
         db.drop_all()
@@ -42,7 +51,7 @@ def init_db():
                 job_title='System Administrator',
                 department='IT'
             )
-            admin.set_password('password123')
+            admin.set_password(admin_password)
             db.session.add(admin)
             db.session.flush()
             print("✅ Created admin user")
@@ -66,8 +75,9 @@ def init_db():
         print("✅ Database initialized successfully!")
         print("="*50)
         print(f"📊 Database location: {app.config['SQLALCHEMY_DATABASE_URI']}")
-        print("👤 Admin user: admin@insightflow.com / password123")
+        print("👤 Admin user: admin@insightflow.com")
         print("="*50)
+        return True
 
 def add_sample_data():
     with app.app_context():
@@ -164,12 +174,12 @@ def add_language_column():
     with app.app_context():
         try:
             # Check if column exists by trying to query it
-            db.session.execute('SELECT language FROM summaries LIMIT 1')
+            db.session.execute(db.text('SELECT language FROM summaries LIMIT 1'))
             print("✅ Language column already exists")
         except:
             try:
                 # Add the column using raw SQL
-                db.session.execute('ALTER TABLE summaries ADD COLUMN language VARCHAR(20) DEFAULT "en"')
+                db.session.execute(db.text("ALTER TABLE summaries ADD COLUMN language VARCHAR(20) DEFAULT 'en'"))
                 db.session.commit()
                 print("✅ Added language column to summaries table")
             except Exception as e:
@@ -188,6 +198,7 @@ if __name__ == '__main__':
         else:
             print("Usage: python migrate.py [--sample] [--add-language]")
     else:
-        init_db()
+        if not init_db():
+            sys.exit(1)
         print("\n💡 Run with --sample to add test data: python migrate.py --sample")
         print("💡 Run with --add-language to add language column: python migrate.py --add-language")
