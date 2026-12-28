@@ -68,7 +68,7 @@ function setConnectionStatus(state, label) {
 }
 
 function updateCounts() {
-    const words = getFullTranscriptText().split(/\s+/).filter(Boolean).length;
+    const words = getVisibleText().split(/\s+/).filter(Boolean).length;
     wordCountSpan.textContent = words;
     segmentCountSpan.textContent = currentTranscript.length;
 }
@@ -145,6 +145,28 @@ function disconnectLiveStream(sendStop = true) {
         } catch (e) { /* ignore */ }
         liveStreamSocket = null;
     }
+}
+
+/** Tell the server to stop, and wait until it has sent the last words. */
+let finishing = Promise.resolve();
+function finishLiveStream() {
+    const socket = liveStreamSocket;
+    liveStreamSocket = null;
+    // Stop may be pressed while Pause is still waiting: share that wait
+    if (!socket || socket.readyState !== WebSocket.OPEN) return finishing;
+    finishing = new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            socket.close();
+            done();
+        }, 15000);
+        socket.addEventListener('close', done);
+        socket.send(JSON.stringify({ type: 'stop' }));
+    });
+    return finishing;
 }
 
 function connectLiveStream(sessionId) {
@@ -317,6 +339,16 @@ function getFullTranscriptText() {
     return currentTranscript.map(segment => segment.text).join(' ');
 }
 
+/** Finished text plus the words still being worked out. */
+function getVisibleText() {
+    return `${getFullTranscriptText()} ${interimTranscript}`.trim();
+}
+
+function clearTranslation() {
+    translationResult.innerHTML = '';
+    translationResult.style.display = 'none';
+}
+
 function startTimer() {
     if (timerInterval) clearInterval(timerInterval);
     timerInterval = setInterval(() => {
@@ -403,6 +435,15 @@ function stopVisualizer() {
 
 // Live recording: mic → PCM WebSocket → AssemblyAI (server proxy)
 async function startRecording() {
+    // Browsers only offer the microphone on localhost or https addresses
+    if (!navigator.mediaDevices?.getUserMedia) {
+        const message = 'The microphone is blocked at this address. Open http://localhost:5000 on this computer instead.';
+        setConnectionStatus('error', 'Microphone blocked');
+        micHint.textContent = message;
+        showNotification(message, 'error');
+        return;
+    }
+
     try {
         const startResponse = await fetch('/api/live/start', {
             method: 'POST',
@@ -437,17 +478,20 @@ async function startRecording() {
         };
         mediaRecorder.start(1000);
 
+        interimTranscript = '';
+        currentTranscript = [];
+        activeHistoryId = null;
+        detectedLanguagesSet.clear();
+        updateDetectedLanguages();
+        updateTranscriptDisplay();
+        clearTranslation();
+
         await connectLiveStream(currentLiveSessionId);
         startPcmCapture(micStream);
 
         isRecording = true;
         isPaused = false;
         startTime = new Date();
-        interimTranscript = '';
-        currentTranscript = [];
-        detectedLanguagesSet.clear();
-        updateDetectedLanguages();
-        updateTranscriptDisplay();
         startTimer();
         startVisualizer(micStream);
 
@@ -473,12 +517,10 @@ async function startRecording() {
     }
 }
 
-function pauseRecording() {
+async function pauseRecording() {
     if (!isRecording || isPaused) return;
     isPaused = true;
-    interimTranscript = '';
     stopPcmCapture();
-    disconnectLiveStream(true);
 
     if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.pause();
@@ -486,6 +528,12 @@ function pauseRecording() {
     stopTimer();
     stopVisualizer();
 
+    setConnectionStatus('paused', 'Pausing');
+    pauseBtn.disabled = true;
+    await finishLiveStream();
+    if (!isRecording) return; // Stop was pressed meanwhile
+    interimTranscript = '';
+    pauseBtn.disabled = false;
     pauseBtn.innerHTML = '<i class="fas fa-play"></i> Resume';
     pauseBtn.onclick = resumeRecording;
     setConnectionStatus('paused', 'Paused');
@@ -520,10 +568,8 @@ async function stopRecording() {
 
     isRecording = false;
     isPaused = false;
-    interimTranscript = '';
 
     stopPcmCapture();
-    disconnectLiveStream(true);
 
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
         mediaRecorder.stop();
@@ -536,14 +582,17 @@ async function stopRecording() {
     stopTimer();
     stopVisualizer();
 
-    startBtn.disabled = false;
     pauseBtn.disabled = true;
     stopBtn.disabled = true;
+    setConnectionStatus('connecting', 'Finishing');
+    micHint.textContent = 'Getting the last words…';
+    await finishLiveStream();
+    interimTranscript = '';
+    updateTranscriptDisplay();
     startBtn.classList.remove('recording');
     pauseBtn.innerHTML = '<i class="fas fa-pause"></i> Pause';
     pauseBtn.onclick = pauseRecording;
-    setConnectionStatus('idle', 'Ready');
-    micHint.textContent = 'Click Start and allow microphone access. Your audio streams securely to the server.';
+    micHint.textContent = 'Saving…';
 
     // Save the recording
     if (currentTranscript.length > 0) {
@@ -556,6 +605,10 @@ async function stopRecording() {
         currentLiveSessionId = null;
         showNotification('No speech detected in this recording', 'warning');
     }
+
+    startBtn.disabled = false;
+    setConnectionStatus('idle', 'Ready');
+    micHint.textContent = 'Press Start to record again.';
 }
 
 async function saveRecordingToBackend(audioBlob, transcriptSegments, languages) {
@@ -658,6 +711,7 @@ function loadRecording(id) {
         interimTranscript = '';
         updateTranscriptDisplay();
         renderHistory();
+        clearTranslation();
         showNotification('Recording loaded', 'success');
     }
 }
@@ -672,7 +726,7 @@ function clearHistory() {
 }
 
 function copyTranscription() {
-    const text = getFullTranscriptText();
+    const text = getVisibleText();
     if (text) {
         navigator.clipboard.writeText(text);
         showNotification('Copied to clipboard!', 'success');
@@ -690,6 +744,7 @@ function clearTranscription() {
     interimTranscript = '';
     detectedLanguagesSet.clear();
     activeHistoryId = null;
+    clearTranslation();
     updateTranscriptDisplay();
     updateDetectedLanguages();
     renderHistory();
@@ -697,9 +752,10 @@ function clearTranscription() {
 }
 
 async function translateFullTranscript() {
-    const fullText = getFullTranscriptText();
-    if (!fullText.trim()) {
-        showNotification('No transcription to translate', 'error');
+    const fullText = getVisibleText();
+    if (!fullText) {
+        clearTranslation();
+        showNotification('There is no text to translate yet', 'error');
         return;
     }
 

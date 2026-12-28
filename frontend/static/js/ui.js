@@ -10,6 +10,8 @@ function showNotification(message, type = 'info') {
         document.body.append(list);
     }
     const icons = { success: 'fa-check-circle', error: 'fa-exclamation-circle', warning: 'fa-exclamation-triangle' };
+    // The same message again replaces the old one instead of piling up
+    [...list.children].filter((old) => old.textContent === String(message)).forEach((old) => old.remove());
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     toast.innerHTML = `<i class="fas ${icons[type] || 'fa-info-circle'}"></i><span>${escapeHtml(message)}</span>`;
