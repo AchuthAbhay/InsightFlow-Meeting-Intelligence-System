@@ -1,0 +1,12 @@
+.summary-content { max-width: 76ch; line-height: 1.75; overflow-wrap: anywhere; }
+.summary-section-card, .detail-card { padding: 18px 0; border-top: 1px solid var(--line); }
+:is(.summary-section-card, .detail-card):first-child { padding-top: 2px; border-top: 0; }
+.section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.section-header i { color: var(--accent); font-size: 15px; }
+.section-header h3 { font-size: 20px; }
+.bullet-list-enhanced li, .bullet-card { display: flex; align-items: baseline; gap: 13px; padding: 5px 0; }
+.bullet-list-enhanced i, .bullet-card i { flex: none; color: var(--accent); font-size: 7px; transform: translateY(-3px); }
+.summary-facts { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.translation-result-header { margin-bottom: 8px; }
+.translation-result-header i { display: none; }
+.translation-content { padding: 16px; border-radius: 12px; background: var(--glass-soft); line-height: 1.8; white-space: pre-wrap; }

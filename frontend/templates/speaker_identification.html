@@ -1,0 +1,55 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Speakers{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/speakers.css') }}">{% endblock %}
+{% block header %}
+    <h1>Speakers</h1>
+    <p>Who spoke, for how long and what they said.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalSpeakers", 0, "Speakers"), ("totalSegments", 0, "Segments"), ("avgConfidence", "0%", "Average confidence"), ("totalTalkTime", "0s", "Talk time")]) }}
+
+    <section class="panel" style="margin-bottom: 16px">
+        <div class="row">
+            <div><label for="transcriptSelect">Your transcripts</label>
+                <select id="transcriptSelect" onchange="loadSelectedTranscript()"><option value="">Choose a transcript</option></select></div>
+            <button class="button primary" id="analyzeBtn" onclick="analyzeSpeakers()">Show speakers</button>
+        </div>
+    </section>
+
+    <div class="columns">
+        <section class="panel">
+            <div class="panel-header"><h2>Speakers</h2><span id="speakersCount">0 speakers</span></div>
+            <div class="speakers-grid" id="speakersGrid"><div class="empty-state"><i class="fas fa-user-friends"></i><p>Choose a transcript to see who spoke.</p></div></div>
+        </section>
+        <div class="stack" id="analysisContent" style="display: none">
+            <section class="panel">
+                <div class="panel-header"><h2>Timeline</h2></div>
+                <div class="legend" id="timelineLegend"></div>
+                <div class="timeline-grid" id="timelineGrid"></div>
+                <div class="timeline-labels" id="timelineLabels"></div>
+            </section>
+            <section class="panel">
+                <div class="panel-header"><h2>Share of the talking</h2></div>
+                <div class="distribution"><div class="pie-chart" id="pieChart"></div><div id="distributionList"></div></div>
+            </section>
+            <section class="panel">
+                <div class="panel-header"><h2>Details</h2></div>
+                <table class="details">
+                    {% for id, label in [("speakingTime", "Total speaking time"), ("avgTurnLength", "Average turn"), ("longestTurn", "Longest turn"), ("wordsPerMinute", "Words per minute"), ("questionsAsked", "Questions asked")] %}
+                    <tr><th scope="row">{{ label }}</th><td id="{{ id }}"></td></tr>
+                    {% endfor %}
+                </table>
+                <div class="button-row field">
+                    <button class="action-btn" onclick="renameAllSpeakers()"><i class="fas fa-edit"></i> Rename all</button>
+                    <button class="action-btn" onclick="exportSpeakerData()"><i class="fas fa-download"></i> Download</button>
+                </div>
+            </section>
+        </div>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/speaker_identification.js') }}"></script>
+{% endblock %}

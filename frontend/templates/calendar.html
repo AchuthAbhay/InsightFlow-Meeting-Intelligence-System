@@ -1,0 +1,35 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Calendar{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/calendar.css') }}">{% endblock %}
+{% block header %}
+    <h1>Calendar</h1>
+    <p>Meetings, deadlines and your tasks by date.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalEvents", 0, "Events this month"), ("totalMeetings", 0, "Meetings"), ("totalCalendarTasks", 0, "Tasks"), ("totalDeadlines", 0, "Deadlines, next 7 days")]) }}
+
+    <div class="columns wide-left">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 id="monthYear"></h2>
+                <div class="button-row">
+                    <button class="action-btn" onclick="goToToday()">Today</button>
+                    <button class="action-btn" onclick="previousMonth()" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
+                    <button class="action-btn" onclick="nextMonth()" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
+                </div>
+            </div>
+            <div class="calendar-weekdays">{% for day in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div>{{ day }}</div>{% endfor %}</div>
+            <div class="calendar-days" id="calendarDays"></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2 id="selectedDateDisplay">Today</h2><button class="action-btn" onclick="openAddEventModal()"><i class="fas fa-plus"></i> Add event</button></div>
+            <div class="scroll-list tall" id="eventsList"></div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
+{% endblock %}

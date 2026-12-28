@@ -1,0 +1,53 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Tasks{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">{% endblock %}
+{% block header %}
+    <h1>Tasks</h1>
+    <p>What was promised, who promised it and when it is due.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalTasks", 0, "Tasks"), ("pendingTasks", 0, "Open"), ("completedTasks", 0, "Done"), ("overdueTasks", 0, "Overdue")]) }}
+
+    <div class="columns wide-right">
+        <section class="panel">
+            <div class="panel-header"><h2>Find tasks</h2><button class="text-button" onclick="clearInput()">Clear</button></div>
+            <div class="tabs">
+                <button class="input-tab active" onclick="switchTab('transcript')">Transcript</button>
+                <button class="input-tab" onclick="switchTab('text')">Text</button>
+            </div>
+            <div class="input-section transcript-selector active" id="transcriptSelector">
+                <label for="transcriptSelect">Your transcripts</label>
+                <select id="transcriptSelect" onchange="loadSelectedTranscript()"><option value="">Choose a transcript</option></select>
+                <div class="note" id="transcriptPreview"></div>
+            </div>
+            <div class="input-section text-area-container" id="textAreaContainer">
+                <textarea id="transcriptText" aria-label="Text to search for tasks" placeholder="Paste the text here"></textarea>
+                <div class="char-counter" id="charCounter">0 characters</div>
+            </div>
+            <div class="field"><label for="outputLanguageSelect">Write tasks in</label>
+                <select id="outputLanguageSelect">{{ parts.language_options("en", world_codes=parts.world + parts.more_world) }}</select></div>
+            <button class="button primary block" id="extractBtn" onclick="extractTasks()">Find tasks</button>
+            {{ parts.progress("Analyzing...") }}
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Your tasks</h2><button class="action-btn" onclick="openAddTaskModal()"><i class="fas fa-plus"></i> Add task</button></div>
+            <div class="tabs" aria-label="Priority">
+                {% for priority in ["all", "high", "medium", "low"] %}<button class="filter-chip{% if loop.first %} active{% endif %}" onclick="filterTasks('{{ priority }}')">{{ priority|capitalize }}</button>
+                {% endfor %}
+            </div>
+            <p class="note"><span id="activeFilter">All</span>: <span id="tasksCount">0 tasks</span></p>
+            <div class="scroll-list tall" id="tasksList"><p class="empty">Loading...</p></div>
+            <div class="button-row field">
+                <button class="action-btn" onclick="viewAllTasks()">View all</button>
+                <button class="action-btn" onclick="exportTasks()"><i class="fas fa-download"></i> Download</button>
+                <button class="action-btn delete-all" onclick="clearAllTasks()"><i class="fas fa-trash"></i> Delete all</button>
+            </div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/my_tasks.js') }}"></script>
+{% endblock %}

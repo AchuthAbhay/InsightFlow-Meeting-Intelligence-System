@@ -1,0 +1,17 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}AI chat{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">{% endblock %}
+{% block header %}
+    <h1>AI chat</h1>
+    <p>Ask about all your meetings, or choose one.</p>
+{% endblock %}
+
+{% block content %}
+    <div id="ai-chat-root"></div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script>window.currentTranscriptId = Number(localStorage.getItem("currentTranscriptId")) || null;</script>
+    <script src="{{ url_for('static', filename='ai_chat.js') }}"></script>
+{% endblock %}

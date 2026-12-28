@@ -1,0 +1,43 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Settings{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">{% endblock %}
+{% block header %}
+    <h1>Settings</h1>
+    <p>Your name, email and notifications.</p>
+{% endblock %}
+
+{% block content %}
+    <div class="columns wide-right">
+        <section class="panel profile-card">
+            <h2 id="profileName"></h2>
+            <p class="muted" id="profileEmail"></p>
+            <ul>
+                <li><strong id="statTranscripts">0</strong> transcripts</li>
+                <li><strong id="statHours">0</strong> hours recorded</li>
+                <li><strong id="statTasks">0</strong> tasks</li>
+            </ul>
+            <div class="button-row">
+                <button class="action-btn" onclick="exportProfile()"><i class="fas fa-download"></i> Download</button>
+                <button class="action-btn" onclick="shareProfile()"><i class="fas fa-share-alt"></i> Share</button>
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>About you</h2></div>
+            <div class="form-grid">
+                {% for id, type, label in [("fullName", "text", "Full name"), ("emailAddress", "email", "Email, used to log in"), ("jobTitle", "text", "Job title"), ("department", "text", "Department")] %}
+                <div><label for="{{ id }}">{{ label }}</label><input type="{{ type }}" id="{{ id }}"></div>
+                {% endfor %}
+            </div>
+            <button class="button primary field" onclick="saveProfile()">Save changes</button>
+            <h2 class="field">Notifications</h2>
+            {% for id, setting, label in [("emailToggle", "email_notifications", "Email updates"), ("desktopToggle", "desktop_notifications", "Desktop alerts")] %}
+            <div class="setting"><span>{{ label }}</span><button class="toggle-switch" id="{{ id }}" aria-label="{{ label }}" onclick="toggleSetting('{{ setting }}', this)"><i></i></button></div>
+            {% endfor %}
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+{% endblock %}

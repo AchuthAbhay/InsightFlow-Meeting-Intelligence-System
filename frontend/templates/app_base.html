@@ -1,0 +1,68 @@
+{# Layout of every signed-in page: sidebar, header and content #}
+{% extends "base.html" %}
+
+{% set menu = [
+    ("Workspace", [
+        ("/dashboard", "fa-home", "Dashboard"),
+        ("/live-transcription", "fa-microphone-alt", "Live transcription"),
+        ("/upload-transcribe", "fa-upload", "Upload"),
+        ("/files-history", "fa-folder-open", "Files"),
+        ("/my-tasks", "fa-tasks", "Tasks"),
+        ("/calendar", "fa-calendar-alt", "Calendar"),
+    ]),
+    ("AI tools", [
+        ("/ai-chat", "fa-comment-dots", "AI chat"),
+        ("/summarization", "fa-file-alt", "Summaries"),
+        ("/translation", "fa-language", "Translation"),
+        ("/speaker-identification", "fa-user-friends", "Speakers"),
+        ("/sentiment-analysis", "fa-smile", "Sentiment"),
+        ("/analytics", "fa-chart-line", "Analytics"),
+    ]),
+] %}
+
+{% block styles %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+    {% block page_styles %}{% endblock %}
+    <script>
+        if (localStorage.getItem('sidebarCollapsed') === 'true') document.documentElement.classList.add('collapsed');
+    </script>
+{% endblock %}
+
+{% block body %}
+    <aside class="sidebar glass" id="sidebar">
+        {% with link = "/dashboard" %}{% include "_brand.html" %}{% endwith %}
+        <nav aria-label="Main">
+            {% for heading, links in menu %}
+            <h2>{{ heading }}</h2>
+            {% for url, icon, label in links %}
+            <a class="nav-link{% if request.path == url %} active{% endif %}" href="{{ url }}" title="{{ label }}"{% if request.path == url %} aria-current="page"{% endif %}>
+                <i class="fas {{ icon }}"></i><span>{{ label }}</span>
+            </a>
+            {% endfor %}
+            {% endfor %}
+        </nav>
+        <div class="sidebar-end">
+            <a class="nav-link{% if request.path == '/profile' %} active{% endif %}" href="/profile" title="Settings"><i class="fas fa-cog"></i><span>Settings</span></a>
+            <button class="nav-link" id="logoutButton" title="Log out"><i class="fas fa-sign-out-alt"></i><span>Log out</span></button>
+            <button class="nav-link collapse-button" id="collapseButton" title="Shrink or widen the menu"><i class="fas fa-columns"></i><span>Shrink menu</span></button>
+        </div>
+    </aside>
+
+    <main class="page">
+        <header class="page-header">
+            <button class="icon-button menu-button" id="menuButton" aria-label="Menu" aria-expanded="false"><i class="fas fa-bars"></i></button>
+            <div class="title">{% block header %}{% endblock %}</div>
+            <a class="icon-button" href="/my-tasks" aria-label="Pending tasks"><i class="fas fa-bell"></i><span class="badge" id="taskBadge" hidden></span></a>
+            <a class="avatar" id="avatar" href="/profile" aria-label="Your profile"></a>
+        </header>
+        {% block content %}{% endblock %}
+    </main>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app_shell.js') }}"></script>
+    {% block page_scripts %}{% endblock %}
+{% endblock %}

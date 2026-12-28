@@ -1,0 +1,13 @@
+.profile-card { padding-top: 170px; background: linear-gradient(rgba(20, 19, 19, 0) 40px, rgb(20, 19, 19) 190px), url(../images/peak.webp) center top / 720px auto no-repeat, rgb(20, 19, 19); }
+.profile-card h2 { font-size: 30px; font-weight: 300; overflow-wrap: anywhere; }
+.profile-card ul { margin: 22px 0; }
+.profile-card li { padding: 11px 0; border-top: 1px solid var(--line); color: var(--muted); }
+.profile-card strong { color: var(--text); font-weight: 500; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; }
+h2.field { margin-top: 38px; font-size: 20px; }
+.setting { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.toggle-switch { width: 52px; height: 30px; padding: 3px; border: 0; border-radius: 99px; background: var(--glass-hover); transition: background .2s; }
+.toggle-switch i { display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.toggle-switch.active { background: var(--accent); }
+.toggle-switch.active i { transform: translateX(22px); }
+@media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }

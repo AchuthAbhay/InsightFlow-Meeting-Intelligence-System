@@ -1,0 +1,66 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Translation{% endblock %}
+{% block header %}
+    <h1>Translation</h1>
+    <p>Translate typed, spoken or uploaded text.</p>
+{% endblock %}
+
+{% block content %}
+    <div class="columns">
+        <section class="panel">
+            <div class="panel-header"><h2>Original</h2><button class="text-button" onclick="clearAll()">Clear</button></div>
+            <label for="sourceLanguage">From</label>
+            <select id="sourceLanguage"><option value="auto">Detect the language</option>{{ parts.language_options("en", parts.indian + parts.more_indian, parts.world + parts.more_world + ["nl", "pl", "tr", "vi", "th"]) }}</select>
+            <div class="tabs field">
+                <button class="input-tab active" onclick="switchInputMode('text')" id="tabText">Text</button>
+                <button class="input-tab" onclick="switchInputMode('transcript')" id="tabTranscript">Transcript</button>
+                <button class="input-tab" onclick="switchInputMode('file')" id="tabFile">Document</button>
+            </div>
+            <div id="transcriptMode" style="display: none">
+                <select id="transcriptSelect" aria-label="Your transcripts" onchange="loadSelectedTranscript()"><option value="">Choose a transcript</option></select>
+                <div class="note" id="transcriptPreview"></div>
+            </div>
+            <div id="fileMode" style="display: none">
+                <div class="drop-area" id="fileUploadArea">
+                    <i class="fas fa-cloud-upload-alt"></i><strong>Drop a document here or click to choose one</strong><span>TXT, DOCX or PDF, up to 10 MB</span>
+                    <input type="file" id="fileInput" accept=".txt,.docx,.pdf" hidden>
+                </div>
+                <div class="file-info" id="fileInfo" style="display: none"></div>
+            </div>
+            <div id="textMode">
+                <textarea id="sourceText" aria-label="Text to translate" placeholder="Type, paste or speak" style="min-height: 280px"></textarea>
+                <div class="char-counter" id="sourceCounter">0 characters</div>
+                <div class="button-row field">
+                    <button class="voice-btn" id="startVoiceBtn" onclick="startVoiceInput()"><i class="fas fa-microphone"></i> Speak</button>
+                    <button class="voice-btn" id="stopVoiceBtn" onclick="stopVoiceInput()" style="display: none"><i class="fas fa-stop"></i> Stop</button>
+                    <button class="voice-btn" id="pasteBtn" onclick="pasteFromClipboard()"><i class="fas fa-paste"></i> Paste</button>
+                    <button class="voice-btn" id="playSourceBtn" onclick="playSource()"><i class="fas fa-volume-up"></i> Read aloud</button>
+                </div>
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Translation</h2><button class="text-button" onclick="swapLanguages()"><i class="fas fa-exchange-alt"></i> Swap languages</button></div>
+            <label for="targetLanguage">To</label>
+            <select id="targetLanguage">{{ parts.language_options("hi", parts.indian + parts.more_indian, parts.world + parts.more_world + ["nl", "pl", "tr", "vi", "th"]) }}</select>
+            <button class="button primary block" id="translateBtn" onclick="translateText()">Translate</button>
+            {{ parts.progress("Translating...") }}
+            <textarea class="field" id="targetText" aria-label="Translation" placeholder="The translation appears here" readonly style="min-height: 280px"></textarea>
+            <div class="button-row field">
+                <button class="action-btn" onclick="copyTranslation()"><i class="fas fa-copy"></i> Copy</button>
+                {{ parts.downloads("exportTranslation", [("txt", "Text"), ("pdf", "Print or save as PDF"), ("doc", "Word")]) }}
+                <button class="action-btn" id="playTargetBtn" onclick="playTarget()"><i class="fas fa-volume-up"></i> Read aloud</button>
+                <button class="action-btn" id="stopPlayBtn" onclick="stopPlayback()"><i class="fas fa-stop"></i> Stop</button>
+            </div>
+        </section>
+    </div>
+    <section class="panel">
+        <div class="panel-header"><h2>Recent translations</h2><span id="historyCount"></span></div>
+        <div class="scroll-list" id="recentList"></div>
+    </section>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='read_document.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/translation.js') }}"></script>
+{% endblock %}

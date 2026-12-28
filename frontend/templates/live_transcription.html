@@ -1,0 +1,58 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Live transcription{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/live.css') }}">{% endblock %}
+{% block header %}
+    <h1>Live transcription</h1>
+    <p>Speak, and the words appear as you talk.</p>
+{% endblock %}
+
+{% block content %}
+    <section class="panel stats" aria-label="This recording">
+        <div class="stat-card" id="statusStatCard"><strong id="recordingStatus">Ready</strong><span>Status</span></div>
+        <div><strong id="durationDisplay">00:00</strong><span>Length</span></div>
+        <div><strong id="wordCount">0</strong><span>Words</span></div>
+        <div><strong id="langCount">0</strong><span>Languages</span></div>
+    </section>
+
+    <div class="columns wide-left">
+        <div class="stack">
+            <section class="studio">
+                <div class="status-pill idle" id="connectionBadge"><span class="dot"></span><span id="connectionBadgeText">Ready to record</span></div>
+                <div class="mic-orb" id="micOrb"><i class="fas fa-microphone"></i></div>
+                <div class="visualizer" id="visualizer" style="display: none"><div class="visualizer-bars" id="visualizerBars"></div><div id="recordingTime">00:00</div></div>
+                <p class="mic-hint" id="micHint">Press Start and allow the microphone. The sound is sent to AssemblyAI to be written down.</p>
+                <div class="button-row">
+                    <button class="button primary" id="startRecordBtn" title="Ctrl+Shift+R"><i class="fas fa-circle"></i> Start</button>
+                    <button class="button" id="pauseRecordBtn" disabled><i class="fas fa-pause"></i> Pause</button>
+                    <button class="button" id="stopRecordBtn" disabled title="Ctrl+Shift+S"><i class="fas fa-stop"></i> Stop</button>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Transcript</h2>
+                    <div class="button-row">
+                        <button class="action-btn" onclick="copyTranscription()"><i class="fas fa-copy"></i> Copy</button>
+                        <button class="action-btn" onclick="clearTranscription()"><i class="fas fa-eraser"></i> Clear</button>
+                    </div>
+                </div>
+                <div class="facts-row"><span>Segments <strong id="segmentCount">0</strong></span>
+                    <span id="languagesDetected" style="display: none"><span id="languageSummary"></span> <span id="langTags"></span></span></div>
+                <div class="transcript-text empty" id="transcriptText"><div class="scroll-list" id="transcriptFeed"></div></div>
+                <div class="row field">
+                    <div><label for="translationLang">Translate to</label><select id="translationLang">{{ parts.language_options(world_codes=parts.world + ["ru"]) }}</select></div>
+                    <button class="button" onclick="translateFullTranscript()">Translate</button>
+                </div>
+                <div class="field" id="translationResult" style="display: none"></div>
+            </section>
+        </div>
+        <section class="panel">
+            <div class="panel-header"><h2>History <span class="muted" id="sessionCount">(0)</span></h2><button class="text-button" onclick="clearHistory()">Clear history</button></div>
+            <div class="scroll-list tall" id="historyList"><p class="empty">Loading...</p></div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/live_transcription.js') }}"></script>
+{% endblock %}

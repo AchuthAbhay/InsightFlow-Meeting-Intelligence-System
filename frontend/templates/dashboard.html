@@ -1,0 +1,52 @@
+{% extends "app_base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">{% endblock %}
+
+{% block header %}
+    <h1 id="welcome">Welcome back</h1>
+    <p id="today"></p>
+{% endblock %}
+
+{% block content %}
+    <p class="panel" id="loadError" role="alert" hidden>Your dashboard could not be loaded. Refresh the page to try again.</p>
+
+    <div class="actions">
+        <a class="button primary" href="/live-transcription"><i class="fas fa-microphone-alt"></i> Record live</a>
+        <a class="button" href="/upload-transcribe"><i class="fas fa-upload"></i> Upload a file</a>
+        <a class="button" href="/summarization"><i class="fas fa-file-alt"></i> Summarize</a>
+        <a class="button" href="/ai-chat"><i class="fas fa-comment-dots"></i> Ask AI</a>
+    </div>
+
+    <section class="panel stats" aria-label="Totals">
+        <div><strong id="stat_transcripts">0</strong><span>Transcripts</span></div>
+        <div><strong id="stat_live_sessions">0</strong><span>Live sessions</span></div>
+        <div><strong id="stat_total_hours">0h</strong><span>Audio transcribed</span></div>
+        <div><strong id="stat_languages_used">0</strong><span>Languages heard</span></div>
+    </section>
+
+    <div class="grid">
+        <section class="panel">
+            <div class="panel-header"><h2>Activity</h2><span>Transcripts, summaries and tasks, last 7 days</span></div>
+            <div class="bars" id="activity"></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Sentiment</h2><a href="/sentiment-analysis">Open</a></div>
+            <div id="sentiment"></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Recent transcripts</h2><a href="/files-history?type=transcripts">View all</a></div>
+            <div id="transcripts"></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Open tasks</h2><span id="taskProgress"></span></div>
+            <div id="taskMeter"></div>
+            <div id="tasks"></div>
+        </section>
+        <section class="panel wide">
+            <div class="panel-header"><h2>Live sessions</h2><a href="/live-transcription">View all</a></div>
+            <div id="sessions"></div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}

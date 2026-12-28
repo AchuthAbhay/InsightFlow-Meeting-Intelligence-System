@@ -1,0 +1,29 @@
+.sentiment-badge { padding: 3px 12px; border-radius: 99px; background: var(--glass-hover); color: var(--text) !important; }
+.badge-positive { background: rgba(127, 214, 164, .2); color: var(--good) !important; }
+.badge-negative { background: rgba(255, 123, 116, .2); color: var(--bad) !important; }
+.overall { display: flex; flex-wrap: wrap; align-items: center; gap: 26px; }
+.overall > div:last-child { flex: 1 1 260px; }
+.overall h3 { margin-bottom: 8px; font-size: 24px; }
+.meter-gauge { position: relative; width: 156px; }
+.meter-gauge circle { fill: none; stroke-width: 12; }
+.meter-bg { stroke: var(--glass-soft); }
+.meter-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .6s; }
+.meter-gauge strong { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; font-weight: 300; letter-spacing: -.04em; }
+.emotion-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px 34px; }
+.emotion-item { display: grid; grid-template-columns: 108px 1fr 42px; align-items: center; gap: 10px; font-size: 15px; }
+.emotion-name i { width: 18px; color: var(--muted); }
+.emotion-bar { height: 7px; overflow: hidden; border-radius: 9px; background: var(--glass-soft); }
+.emotion-fill { height: 100%; }
+.emotion-value { text-align: right; }
+.timeline-bars { display: flex; align-items: end; gap: 5px; min-height: 92px; }
+.timeline-bars .empty-state { flex: 1; }
+.timeline-bar { flex: 1; border-radius: 5px 5px 0 0; }
+.timeline-labels { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 14px; }
+.chart { position: relative; height: 310px; }
+.phrase-item { display: flex; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+.phrase-item:first-child { border-top: 0; }
+.phrase-score { width: 44px; }
+.score-positive { color: var(--good); }
+.score-negative { color: var(--bad); }
+.recent-badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.recent-text { flex: 1; }

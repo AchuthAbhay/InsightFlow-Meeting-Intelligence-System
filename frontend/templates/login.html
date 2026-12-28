@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% from "auth_base.html" import password %}
+{% block title %}Log in{% endblock %}
+
+{% block form %}
+<h1>Log in</h1>
+<p class="muted">New here? <a href="/signup">Create an account</a></p>
+<form class="auth-form" id="loginForm" novalidate>
+    <p class="message" id="loginMessage" role="alert" hidden></p>
+    <div><label for="email">Email</label><input type="email" id="email" autocomplete="email" required autofocus></div>
+    {{ password("password", "Password", "current-password") }}
+    <label class="check"><input type="checkbox" id="remember"> Keep me logged in</label>
+    <button class="button primary" type="submit">Log in</button>
+</form>
+{% endblock %}

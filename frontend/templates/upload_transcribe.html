@@ -1,0 +1,96 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Upload{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/transcript.css') }}">{% endblock %}
+{% block header %}
+    <h1>Upload</h1>
+    <p>Turn a recording or a video link into a transcript.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalFiles", 0, "Transcripts"), ("totalDuration", 0, "Minutes transcribed"), ("totalLanguages", 0, "Languages")]) }}
+
+    <div class="columns">
+        <section class="panel upload-card">
+            <div class="panel-header"><h2>New transcript</h2><button class="text-button" onclick="clearAll()">Clear</button></div>
+            <div class="drop-area" id="uploadContainer">
+                <i class="fas fa-cloud-upload-alt"></i>
+                <strong>Drop a recording here</strong>
+                <span>MP3, WAV, M4A or MP4, up to {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} MB</span>
+                <input type="file" id="audioFile" accept="audio/*,video/*" hidden>
+                <button class="action-btn" id="browseBtn">Choose a file</button>
+            </div>
+            <div class="file-info" id="fileInfo"></div>
+            <div class="row field">
+                <div><label for="languageSelect">Spoken language</label>
+                    <select id="languageSelect" disabled>{{ parts.language_options() }}</select></div>
+                <label class="check" style="min-height: 46px"><input type="checkbox" id="autoDetect" checked> Detect it for me</label>
+            </div>
+            <div class="button-row field">
+                <button class="button primary" id="transcribeBtn" onclick="startTranscription()" disabled>Transcribe</button>
+                <button class="button" onclick="cancelUpload()">Cancel</button>
+            </div>
+            {{ parts.progress("Processing...") }}
+            <div class="field">
+                <label for="externalUrl">Or paste a YouTube, audio or video link</label>
+                <div class="row">
+                    <input type="text" id="externalUrl" placeholder="https://">
+                    <button class="button" id="youtubeProcessBtn" onclick="processExternalUrl()"><i class="fas fa-link"></i> Process</button>
+                </div>
+                <p class="note" id="youtubeProcessStatus"></p>
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Recent transcripts</h2><button class="text-button" onclick="showAllTranscripts()">View all</button></div>
+            <div class="scroll-list" id="recentTranscriptsList"><p class="empty">Loading...</p></div>
+        </section>
+    </div>
+
+    <section class="panel results-card">
+        <div class="panel-header">
+            <h2>Transcript</h2>
+            <div class="button-row" id="resultsActions" style="display: none">
+                <button class="action-btn" onclick="copyTranscript()"><i class="fas fa-copy"></i> Copy</button>
+                <button class="action-btn" onclick="shareTranscript()"><i class="fas fa-share-alt"></i> Share</button>
+                {{ parts.downloads("exportAs", [("txt", "Text"), ("srt", "Subtitles (SRT)"), ("json", "JSON")]) }}
+            </div>
+        </div>
+        <div class="audio-player" id="audioPlayer" style="display: none">
+            <audio id="transcriptAudio" controls></audio>
+            <div class="button-row">
+                {% for speed in [0.5, 1, 1.5, 2] %}<button class="speed-btn{% if speed == 1 %} active{% endif %}" onclick="setPlaybackSpeed({{ speed }})">{{ speed }}x</button>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="tabs" id="quickModules" style="display: none">
+            {% for name, label in [("transcript", "Transcript"), ("speakers", "Speakers"), ("highlights", "Highlights"), ("notes", "Notes"), ("translate", "Translate")] %}
+            <button class="tab-btn{% if loop.first %} active{% endif %}" onclick="switchTab('{{ name }}')">{{ label }}</button>
+            {% endfor %}
+        </div>
+        <div id="tab-transcript" class="tab-content active">
+            <div class="facts-row" id="languageInfoBar" style="display: none">
+                <span>Language <strong id="detectedLanguage"></strong></span>
+                <span>Confidence <strong id="languageConfidence"></strong></span>
+                <span>Length <strong id="durationDisplay"></strong></span>
+                <span>Speakers <strong id="totalSpeakers"></strong></span>
+                <span>Words <strong id="totalWords"></strong></span>
+            </div>
+            <div class="transcript-placeholder" id="transcriptPlaceholder"><i class="fas fa-file-audio"></i><p>Your transcript appears here. Click a word or sentence to highlight it, or double-click to add a note.</p></div>
+            <div id="transcriptDisplay" style="display: none"><div class="transcript-content" id="transcriptContent"></div></div>
+        </div>
+        <div id="tab-speakers" class="tab-content"><div id="speakerList"></div></div>
+        <div id="tab-highlights" class="tab-content"><div id="highlightsList"></div></div>
+        <div id="tab-notes" class="tab-content"><div id="notesList"></div></div>
+        <div id="tab-translate" class="tab-content">
+            <div class="row">
+                <div><label for="translateTargetLang">Translate to</label><select id="translateTargetLang">{{ parts.language_options() }}</select></div>
+                <button class="button primary" onclick="translateFullTranscript()">Translate</button>
+            </div>
+            <div id="translationResult" class="field" style="display: none"></div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/upload_transcribe.js') }}"></script>
+{% endblock %}

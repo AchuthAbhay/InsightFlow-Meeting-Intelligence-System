@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Meeting notes, tasks and answers{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">{% endblock %}
+
+{% block body %}
+<header class="site-nav">
+    <div class="wrap glass">
+        {% with link = "/" %}{% include "_brand.html" %}{% endwith %}
+        <nav aria-label="Main">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="#faq">Questions</a>
+        </nav>
+        <div class="actions">
+            <a class="button" href="/login">Log in</a>
+            <a class="button primary" href="/signup">Sign up</a>
+        </div>
+    </div>
+</header>
+
+<main>
+    <div class="hero">
+        <div class="wrap">
+            <span class="pill">Built for meetings in Indian languages too</span>
+            <h1>Walk out of every meeting with the work sorted</h1>
+            <p class="lead">InsightFlow writes down who said what, sums it up, lists the tasks, and answers your questions about it later.</p>
+            <div class="buttons">
+                <a class="button" href="#features">See what it does</a>
+                <a class="button primary" href="/signup">Create an account</a>
+            </div>
+
+            <div class="demo glass">
+                <div class="demo-rail">
+                    <div class="on"><i class="fas fa-comment-dots"></i>Ask</div>
+                    <div><i class="fas fa-file-alt"></i>Summary</div>
+                    <div><i class="fas fa-tasks"></i>Tasks</div>
+                    <div><i class="fas fa-language"></i>Translate</div>
+                </div>
+                <div class="demo-card">
+                    <h3>What did we decide about the launch?</h3>
+                    <p>The mobile app goes out in February. Priya sends the budget first, and Amit fixes the login problem before testing starts.</p>
+                    <span class="tag">From Product review</span>
+                    <ul style="margin-top: 22px">
+                        <li>Send the budget report <span>Priya, Friday</span></li>
+                        <li>Fix the login problem <span>Amit, Monday</span></li>
+                        <li>Book the test devices <span>Sana</span></li>
+                    </ul>
+                </div>
+                <div class="demo-stack">
+                    <div class="demo-card">
+                        <h3>Speakers</h3>
+                        <ul><li>Priya <span>46%</span></li><li>Amit <span>33%</span></li><li>Sana <span>21%</span></li></ul>
+                    </div>
+                    <div class="demo-card"><h3>Mood</h3><p>Mostly positive</p></div>
+                </div>
+            </div>
+            <p class="example-note">The meetings shown on this page are examples.</p>
+        </div>
+    </div>
+
+    <div class="languages wrap">
+        <p>Works in 15 languages</p>
+        <ul>
+            {% for code, name in [("en", "English"), ("hi", "हिन्दी"), ("mr", "मराठी"), ("ta", "தமிழ்"), ("te", "తెలుగు"), ("bn", "বাংলা"), ("gu", "ગુજરાતી"), ("kn", "ಕನ್ನಡ"), ("ml", "മലയാളം"), ("pa", "ਪੰਜਾਬੀ"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("ja", "日本語"), ("zh", "中文")] %}
+            <li lang="{{ code }}">{{ name }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <section id="features">
+        <div class="wrap">
+            <div class="heading">
+                <h2>Everything said, ready to use</h2>
+                <p>One recording gives you the transcript, the summary, the tasks and the mood of the room.</p>
+            </div>
+            <div class="cards">
+                <article>
+                    <div class="scene boulder">
+                        <div class="glass">
+                            <p class="question" lang="hi">बजट कौन भेजेगा और कब?</p>
+                            <p class="answer" lang="hi">प्रिया शुक्रवार तक बजट रिपोर्ट भेजेगी।</p>
+                            <span class="source">Product review, Speaker B</span>
+                        </div>
+                    </div>
+                    <h3>Ask your meetings anything</h3>
+                    <p>Type a question and get an answer from your own transcripts, with the meeting it came from.</p>
+                </article>
+                <article>
+                    <div class="scene peak">
+                        <div class="glass">
+                            <h3>How the meeting felt</h3>
+                            <div class="mood">
+                                <div class="top">Positive <b style="width: 100%"></b> 62%</div>
+                                <div>Neutral <b style="width: 47%"></b> 29%</div>
+                                <div>Negative <b style="width: 15%"></b> 9%</div>
+                            </div>
+                        </div>
+                    </div>
+                    <h3>Read the room afterwards</h3>
+                    <p>Sentiment analysis shows whether a conversation was positive, neutral, negative or mixed.</p>
+                </article>
+                <article>
+                    <div class="scene peak" style="background-position: 80% 70%">
+                        <div class="glass">
+                            <div class="turn"><span>English</span>We will launch the app in February.</div>
+                            <div class="turn" lang="hi"><span>Hindi</span>हम फ़रवरी में ऐप लॉन्च करेंगे।</div>
+                        </div>
+                    </div>
+                    <h3>Translate for the whole team</h3>
+                    <p>Turn a transcript, a summary or a PDF or Word document into any supported language.</p>
+                </article>
+                <article>
+                    <div class="scene warm">
+                        <div class="glass">
+                            <div class="turn"><span>Speaker A</span>Can we have the budget this week?</div>
+                            <div class="turn"><span>Speaker B</span>Yes, I will send it by Friday.</div>
+                        </div>
+                    </div>
+                    <h3>Know who said what</h3>
+                    <p>Each voice gets its own label, and you can see how much each person spoke.</p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="wrap">
+            <div class="recorder glass">
+                <header><div>Product review</div><span>02:38</span></header>
+                <div class="wave" aria-hidden="true">
+                    {% for height in [22, 34, 28, 52, 70, 46, 88, 60, 38, 74, 96, 66, 42, 58, 82, 50, 30, 64, 90, 72, 44, 26, 54, 78, 60, 36, 48, 68, 40, 24, 56, 34, 46, 28, 38, 20] %}
+                    <i{% if loop.index < 22 %} class="played"{% endif %} style="--h: {{ height }}"></i>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="facts">
+                <div><strong>3 ways in</strong><span>Record live, upload a file or paste a video link</span></div>
+                <div><strong>3 summaries</strong><span>Executive, detailed or bullet points</span></div>
+                <div><strong>1 place</strong><span>Transcripts, tasks, calendar and chat together</span></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="how-it-works">
+        <div class="wrap">
+            <div class="heading">
+                <h2>From talking to done</h2>
+                <p>You hold the meeting. InsightFlow does the writing up.</p>
+            </div>
+            <div class="split">
+                <div class="text">
+                    <h2>A recording becomes a clear document</h2>
+                    <p>Record in the browser or upload what you already have. Long meetings are read from start to end.</p>
+                    <ul class="checks">
+                        <li><i class="fas fa-check"></i>Full transcript with a label for each speaker</li>
+                        <li><i class="fas fa-check"></i>Summary in the length and language you choose</li>
+                        <li><i class="fas fa-check"></i>Download it as text, PDF or Word</li>
+                    </ul>
+                </div>
+                <div class="scene boulder">
+                    <div class="glass">
+                        <h3>Product review summary</h3>
+                        <p class="answer" style="color: #cfccca">The team agreed to launch the mobile app in February, once the login problem is fixed and the budget is approved.</p>
+                        <span class="source">Executive</span> <span class="source">English</span>
+                    </div>
+                </div>
+            </div>
+            <div class="split flip">
+                <div class="text">
+                    <h2>Tasks are found for you</h2>
+                    <p>When someone says “I will send it by Friday”, it becomes a task with a name and a date.</p>
+                    <ul class="checks">
+                        <li><i class="fas fa-check"></i>The person responsible, when one was named</li>
+                        <li><i class="fas fa-check"></i>Spoken deadlines turned into real dates</li>
+                        <li><i class="fas fa-check"></i>One list for the tasks of every meeting</li>
+                    </ul>
+                </div>
+                <div class="scene warm">
+                    <div class="glass">
+                        <h3>Tasks from Product review</h3>
+                        <div class="task"><div>Send the budget report<small>Priya, due Friday</small></div><span class="tag">High</span></div>
+                        <div class="task"><div>Fix the login problem<small>Amit, due Monday</small></div><span class="tag">High</span></div>
+                        <div class="task"><div>Book the test devices<small>Sana</small></div><span class="tag">Medium</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="faq">
+        <div class="wrap faq">
+            <div class="heading"><h2>Good to know</h2></div>
+            <details open>
+                <summary>What can I upload?</summary>
+                <p>Audio and video files up to {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} MB, or a link to a video. For summaries and translations you can also use text, PDF and Word (.docx) files up to 10 MB.</p>
+            </details>
+            <details>
+                <summary>Is my recording sent to other services?</summary>
+                <p>Yes. Speech is turned into text by AssemblyAI, and the transcript text is processed by Groq to write summaries, tasks and answers. If Groq can't translate a text, MyMemory is used instead. Don't upload recordings that you aren't allowed to share with them.</p>
+            </details>
+            <details>
+                <summary>How accurate is it?</summary>
+                <p>It depends on the recording. Clear speech close to a microphone works best; noise and people talking over each other cause mistakes. Check names, numbers and dates before you rely on them.</p>
+            </details>
+            <details>
+                <summary>Can it read scanned documents?</summary>
+                <p>Not yet. A scanned PDF is a picture of text, so there are no words to read. PDFs with real text work.</p>
+            </details>
+        </div>
+    </section>
+
+    <section class="closing">
+        <div class="wrap">
+            <h2>Bring your next meeting</h2>
+            <p>Create an account and upload your first recording.</p>
+            <a class="button primary" href="/signup">Create an account</a>
+        </div>
+    </section>
+</main>
+
+<footer class="site-footer wrap">
+    {% with link = "/" %}{% include "_brand.html" %}{% endwith %}
+    <nav aria-label="Footer">
+        <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#faq">Questions</a><a href="/login">Log in</a>
+    </nav>
+</footer>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Files{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/files.css') }}">{% endblock %}
+{% block header %}
+    <h1>Files</h1>
+    <p>Every recording, transcript, summary and task list you have saved.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalFiles", 0, "Files"), ("audioCount", 0, "With audio"), ("transcriptCount", 0, "Transcripts"), ("totalHours", 0, "Hours recorded")]) }}
+
+    <div class="columns">
+        <section class="panel">
+            <div class="panel-header"><h2>All files</h2><button class="text-button" onclick="refreshFiles()">Refresh</button></div>
+            <input type="search" id="searchInput" placeholder="Search files" aria-label="Search files" oninput="filterFiles()">
+            <div class="tabs field">
+                {% for type, label in [("all", "All"), ("audio", "Audio"), ("transcript", "Transcripts"), ("summary", "Summaries"), ("task", "Tasks")] %}
+                <button class="type-filter{% if loop.first %} active{% endif %}" id="filter{{ type|capitalize }}" onclick="filterByType('{{ type }}')">{{ label }}</button>
+                {% endfor %}
+            </div>
+            <div class="scroll-list tall" id="filesList"><p class="empty">Loading...</p></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header">
+                <h2>Preview</h2>
+                <div class="button-row">
+                    <button class="action-btn" id="downloadBtn" onclick="downloadCurrentFile()" disabled><i class="fas fa-download"></i> Download</button>
+                    <button class="action-btn delete" id="deleteBtn" onclick="deleteCurrentFile()" disabled><i class="fas fa-trash"></i> Delete</button>
+                </div>
+            </div>
+            <div id="previewContent"><div class="preview-placeholder"><i class="fas fa-file-alt"></i><p>Choose a file to see what is in it.</p></div></div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='js/files_history.js') }}"></script>
+{% endblock %}

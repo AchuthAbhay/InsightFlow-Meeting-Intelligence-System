@@ -1,0 +1,27 @@
+{# Layout of the login and sign up pages #}
+{% extends "base.html" %}
+
+{% macro password(id, label, autocomplete) %}
+<div>
+    <label for="{{ id }}">{{ label }}</label>
+    <div class="password">
+        <input type="password" id="{{ id }}" autocomplete="{{ autocomplete }}" required>
+        <button type="button" data-shows="{{ id }}" aria-label="Show or hide the password">Show</button>
+    </div>
+</div>
+{% endmacro %}
+
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">{% endblock %}
+
+{% block body %}
+{% set link = "/" %}
+<div class="auth">
+    <div class="auth-side">{% include "_brand.html" %}<p>Every meeting, written down.</p></div>
+    <main class="auth-main">
+        {% include "_brand.html" %}
+        {% block form %}{% endblock %}
+    </main>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/auth.js') }}"></script>{% endblock %}

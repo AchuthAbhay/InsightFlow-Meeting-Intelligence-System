@@ -1,0 +1,83 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Sentiment{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sentiment.css') }}">{% endblock %}
+{% block header %}
+    <h1>Sentiment</h1>
+    <p>How a conversation felt, and why.</p>
+{% endblock %}
+
+{% block content %}
+    {{ parts.stats([("totalAnalyses", 0, "Analyses in this browser"), ("positiveCount", 0, "Positive"), ("neutralCount", 0, "Neutral"), ("negativeCount", 0, "Negative")]) }}
+
+    <div class="columns wide-right">
+        <div class="stack">
+            <section class="panel">
+                <div class="panel-header"><h2>What to analyse</h2></div>
+                <div class="tabs">
+                    <button class="input-tab active" onclick="switchInputTab('transcript')">Transcript</button>
+                    <button class="input-tab" onclick="switchInputTab('text')">Text</button>
+                </div>
+                <div class="input-section transcript-selector active" id="transcriptSelector">
+                    <label for="transcriptSelect">Your transcripts</label>
+                    <select id="transcriptSelect" onchange="loadSelectedTranscript()"><option value="">Choose a transcript</option></select>
+                    <div class="note" id="transcriptPreview"></div>
+                </div>
+                <div class="input-section text-area-container" id="textAreaContainer">
+                    <textarea id="transcriptText" aria-label="Text to analyse" placeholder="Paste the text here"></textarea>
+                    <div class="char-counter" id="charCounter">0 characters</div>
+                </div>
+                <button class="button primary block" id="analyzeBtn" onclick="analyzeSentiment()">Analyse</button>
+                {{ parts.progress("Analyzing...") }}
+            </section>
+            <section class="panel">
+                <div class="panel-header"><h2>Recent</h2><span id="recentCount">0</span></div>
+                <div id="recentList"></div>
+            </section>
+        </div>
+        <div class="stack">
+            <section class="panel" id="resultsEmpty"><div class="empty-state"><i class="fas fa-smile"></i><p>Choose a transcript or paste a text, then press Analyse.</p></div></section>
+            <div class="stack" id="resultsColumn" style="display: none">
+                <section class="panel">
+                    <div class="panel-header"><h2>Overall</h2><span class="sentiment-badge" id="sentimentBadge"></span></div>
+                    <div class="overall">
+                        <div class="meter-gauge">
+                            <svg viewBox="0 0 180 180" aria-hidden="true"><circle class="meter-bg" cx="90" cy="90" r="75"/><circle class="meter-fill" cx="90" cy="90" r="75" stroke-dasharray="471" stroke-dashoffset="235.5" transform="rotate(-90 90 90)"/></svg>
+                            <strong id="sentimentScore"></strong>
+                        </div>
+                        <div><h3 id="sentimentScoreText"></h3><p class="muted" id="explanationText"></p>
+                            <div id="confidenceMeter" hidden><div class="progress-line note"><span>Confidence</span><span id="confidenceValue"></span></div><div class="bar"><div id="confidenceFill"></div></div></div></div>
+                    </div>
+                </section>
+                <section class="panel"><div class="panel-header"><h2>Emotions</h2></div><div class="emotion-grid" id="emotionGrid"></div></section>
+                <section class="panel">
+                    <div class="panel-header"><h2>From start to end</h2><span id="timelineRange"></span></div>
+                    <div class="timeline-bars" id="timelineBars"></div>
+                    <div class="timeline-labels"><span>Start</span><span>End</span></div>
+                </section>
+                <section class="panel">
+                    <div class="panel-header"><h2>Emotion chart</h2></div>
+                    <div class="tabs" id="chartTypeSelector">
+                        {% for type in ["bar", "pie", "doughnut", "radar"] %}<button class="chart-type-btn{% if loop.first %} active{% endif %}" onclick="switchChartType('{{ type }}')">{{ type|capitalize }}</button>
+                        {% endfor %}
+                    </div>
+                    <div class="chart"><canvas id="emotionChart"></canvas></div>
+                </section>
+                <section class="panel">
+                    <div class="panel-header"><h2>Key phrases</h2><span id="phrasesCount"></span></div>
+                    <div id="phrasesList"></div>
+                    <p class="note">Phrases and the start-to-end bars come from a short list of English words.</p>
+                    <div class="button-row field">
+                        <button class="action-btn" onclick="copyResults()"><i class="fas fa-copy"></i> Copy</button>
+                        {{ parts.downloads("exportSentimentData", [("json", "JSON"), ("csv", "CSV"), ("doc", "Word")]) }}
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='js/sentiment_analysis.js') }}"></script>
+{% endblock %}

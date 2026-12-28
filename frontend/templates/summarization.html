@@ -1,0 +1,95 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Summaries{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/summary.css') }}">{% endblock %}
+{% block header %}
+    <h1>Summaries</h1>
+    <p>Turn a transcript, a text or a document into the points that matter.</p>
+{% endblock %}
+
+{% block content %}
+    <div class="columns wide-right">
+        <div class="stack">
+            <section class="panel">
+                <div class="panel-header"><h2>What to summarize</h2><button class="text-button" onclick="clearAll()">Clear</button></div>
+                <div class="tabs">
+                    <button class="input-tab active" onclick="switchInputTab('transcript')">Transcript</button>
+                    <button class="input-tab" onclick="switchInputTab('text')">Text</button>
+                    <button class="input-tab" onclick="switchInputTab('document')">Document</button>
+                </div>
+                <div class="input-section transcript-selector active" id="transcriptSelector">
+                    <label for="transcriptSelect">Your transcripts</label>
+                    <select id="transcriptSelect" onchange="loadSelectedTranscript()"><option value="">Choose a transcript</option></select>
+                    <div class="note" id="transcriptPreview"></div>
+                </div>
+                <div class="input-section text-area-container" id="textAreaContainer">
+                    <textarea id="transcriptText" aria-label="Text to summarize" placeholder="Paste the text here"></textarea>
+                    <div class="char-counter" id="charCounter">0 characters</div>
+                </div>
+                <div class="input-section document-upload" id="documentUpload">
+                    <div class="drop-area" id="documentUploadArea">
+                        <i class="fas fa-cloud-upload-alt"></i><strong>Drop a document here or click to choose one</strong><span>TXT, DOCX or PDF, up to 10 MB</span>
+                        <input type="file" id="documentFile" accept=".txt,.docx,.pdf" hidden>
+                    </div>
+                    <div class="file-info" id="documentInfo" style="display: none"></div>
+                </div>
+                <div class="field"><span class="label">Kind of summary</span>
+                    <div class="choices">
+                        {% for type, label, note in [("executive", "Executive", "Decisions and tasks"), ("detailed", "Detailed", "The full discussion"), ("bullet", "Bullets", "Quick points")] %}
+                        <button class="type-card{% if loop.first %} active{% endif %}" id="{{ type }}Type" onclick="setSummaryType('{{ type }}')"><strong>{{ label }}</strong><small>{{ note }}</small></button>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="modal-row field">
+                    <div style="flex: 2"><label for="outputLanguageSelect">Language</label>
+                        <select id="outputLanguageSelect" onchange="selectLanguage()">{{ parts.language_options("en", world_codes=parts.world + parts.more_world) }}</select></div>
+                    <div style="flex: 1"><label for="summaryLength">Length</label>
+                        <select id="summaryLength"><option value="short">Short</option><option value="medium" selected>Medium</option><option value="long">Long</option></select></div>
+                </div>
+                <label class="check field"><input type="checkbox" id="includeKeyPoints" checked> Include key points</label>
+                <button class="button primary block" id="generateBtn" onclick="generateSummary()">Create summary</button>
+                {{ parts.progress("Analyzing...") }}
+            </section>
+        </div>
+        <div class="stack">
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Summary</h2>
+                    <div class="button-row" id="resultsActions" style="display: none">
+                        <button class="action-btn" onclick="copySummary()"><i class="fas fa-copy"></i> Copy</button>
+                        <button class="action-btn" onclick="shareSummary()"><i class="fas fa-share-alt"></i> Share</button>
+                        {{ parts.downloads("downloadSummary", [("txt", "Text"), ("pdf", "Print or save as PDF"), ("doc", "Word")]) }}
+                    </div>
+                </div>
+                <div class="facts-row" id="languageInfoBar" style="display: none">
+                    <span>From <strong id="inputLanguage">Auto</strong></span><span>To <strong id="outputLanguage">English</strong></span>
+                </div>
+                <div class="summary-content" id="summaryContent"><div class="summary-placeholder"><i class="fas fa-file-alt"></i><p>Your summary appears here.</p></div></div>
+                <div class="facts-row summary-facts" id="summaryStats" style="display: none">
+                    <span>Words <strong id="summaryWords">0</strong></span><span>Reading time <strong id="readTime"></strong></span><span>Shorter by <strong id="compressionRatio"></strong></span><span>Kind <strong id="summaryTypeDisplay"></strong></span>
+                </div>
+                <div id="translationPanel" style="display: none">
+                    <div class="row">
+                        <div><label for="translateTargetLang">Translate to</label><select id="translateTargetLang">{{ parts.language_options(world_codes=parts.world + parts.more_world) }}</select></div>
+                        <button class="button" onclick="translateSummary()">Translate</button>
+                    </div>
+                    <div id="translationResult" class="field" style="display: none"></div>
+                    <div class="button-row field">
+                        <button class="tts-btn" id="playOriginalTtsBtn" onclick="playTTS('original')"><i class="fas fa-play"></i> Read summary aloud</button>
+                        <span id="translationTtsControls" style="display: none"><button class="tts-btn" id="playTranslationTtsBtn" onclick="playTTS('translation')"><i class="fas fa-play"></i> Read translation aloud</button></span>
+                        <button class="tts-btn" id="stopTtsBtn" onclick="stopTTS()"><i class="fas fa-stop"></i> Stop</button>
+                    </div>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-header"><h2>Recent summaries <span class="muted" id="totalSummaries">0</span></h2><button class="text-button" onclick="viewAllSummaries()">View all</button></div>
+                <div class="scroll-list" id="recentSummariesList"></div>
+            </section>
+        </div>
+    </div>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="{{ url_for('static', filename='read_document.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/summarization.js') }}"></script>
+{% endblock %}

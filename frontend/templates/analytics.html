@@ -1,0 +1,55 @@
+{% extends "app_base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Analytics{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/analytics.css') }}">{% endblock %}
+{% block header %}
+    <h1>Analytics</h1>
+    <p>Your activity over time.</p>
+{% endblock %}
+
+{% block content %}
+    <div class="range">
+        <div class="tabs">
+            {% for range, label in [("week", "This week"), ("month", "This month"), ("quarter", "This quarter"), ("year", "This year"), ("all", "All time")] %}
+            <button class="range-btn{% if loop.first %} active{% endif %}" id="range{{ range|capitalize }}" onclick="setDateRange('{{ range }}')">{{ label }}</button>
+            {% endfor %}
+        </div>
+        <div class="dates"><input type="date" id="startDate" aria-label="From" onchange="updateCustomRange()"> <span class="muted">to</span> <input type="date" id="endDate" aria-label="To" onchange="updateCustomRange()"></div>
+    </div>
+
+    <section class="panel stats" aria-label="Totals">
+        {% for id, change, label in [("totalTranscriptions", "transcriptionChange", "Transcripts"), ("totalSummaries", "summaryChange", "Summaries"), ("totalTasks", "taskChange", "Tasks"), ("totalHours", "hoursChange", "Hours recorded")] %}
+        <div><strong id="{{ id }}">0</strong><span>{{ label }}</span> <span class="stat-change" id="{{ change }}"></span></div>
+        {% endfor %}
+    </section>
+
+    <div class="columns wide-left">
+        <section class="panel"><div class="panel-header"><h2>Last 7 days</h2></div><div class="chart"><canvas id="activityChart"></canvas></div></section>
+        <section class="panel"><div class="panel-header"><h2>Sentiment</h2></div><div class="chart"><p class="empty" id="sentimentEmpty" hidden>No sentiment analyses in this period</p><canvas id="sentimentChart"></canvas></div></section>
+    </div>
+    <div class="columns">
+        <section class="panel">
+            <div class="panel-header"><h2>Tasks done</h2><strong id="taskCompletionRate">0%</strong></div>
+            <div class="bar"><div id="taskProgress" style="width: 0"></div></div>
+            <div class="progress-line note"><span id="completedTasks"></span><span id="pendingTasks"></span></div>
+        </section>
+        <section class="panel">
+            <div class="panel-header"><h2>Transcription confidence</h2><strong id="avgConfidence">0%</strong></div>
+            <div class="bar"><div id="confidenceProgress" style="width: 0"></div></div>
+            <div class="progress-line note"><span>Highest <span id="highestConfidence"></span></span><span>Lowest <span id="lowestConfidence"></span></span></div>
+        </section>
+    </div>
+    <section class="panel">
+        <div class="panel-header"><h2>Recent activity</h2><span id="activityCount"></span></div>
+        <div class="scroll-list" id="timelineList"></div>
+        <div class="button-row field">
+            {% for format, label in [("txt", "Text"), ("pdf", "Print or PDF"), ("doc", "Word"), ("csv", "CSV")] %}<button class="action-btn" onclick="exportReport('{{ format }}')"><i class="fas fa-download"></i> {{ label }}</button>
+            {% endfor %}
+        </div>
+    </section>
+{% endblock %}
+
+{% block page_scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+{% endblock %}
