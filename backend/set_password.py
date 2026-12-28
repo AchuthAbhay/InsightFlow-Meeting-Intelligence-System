@@ -1,7 +1,7 @@
 # set_password.py
 """Set a new password for an existing user.
 
-Usage: python set_password.py user@example.com
+Usage: python backend/set_password.py user@example.com
 """
 import sys
 from getpass import getpass
@@ -29,7 +29,7 @@ def prompt_new_password():
 
 def main():
     if len(sys.argv) != 2:
-        print("Usage: python set_password.py user@example.com")
+        print("Usage: python backend/set_password.py user@example.com")
         return 1
 
     # A minimal app: the database is needed here, the AI modules are not

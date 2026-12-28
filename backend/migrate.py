@@ -7,12 +7,13 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app import app
+from config import Config
 from extensions import db
 from models import *
 from set_password import prompt_new_password
 
 def ensure_instance_dir():
-    instance_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'instance')
+    instance_dir = Config.instance_path
     os.makedirs(instance_dir, exist_ok=True)
     db_file = os.path.join(instance_dir, 'insightflow.db')
     if not os.path.exists(db_file):
@@ -196,9 +197,9 @@ if __name__ == '__main__':
         elif sys.argv[1] == '--add-language':
             add_language_column()
         else:
-            print("Usage: python migrate.py [--sample] [--add-language]")
+            print("Usage: python backend/migrate.py [--sample] [--add-language]")
     else:
         if not init_db():
             sys.exit(1)
-        print("\n💡 Run with --sample to add test data: python migrate.py --sample")
-        print("💡 Run with --add-language to add language column: python migrate.py --add-language")
+        print("\n💡 Run with --sample to add test data: python backend/migrate.py --sample")
+        print("💡 Run with --add-language to add language column: python backend/migrate.py --add-language")

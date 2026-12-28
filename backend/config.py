@@ -6,8 +6,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Config:
-    # Base directory
-    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+    # Main project folder: holds .env, instance/ and uploads/
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    FRONTEND_DIR = os.path.join(BASE_DIR, 'frontend')
     
     # Security
     SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-secret-key-change-in-production'

@@ -49,23 +49,22 @@ The project name used in the README and UI is `InsightFlow AI`.
 
 ### Frontend
 
-- Server-rendered HTML templates in `templates/`
-- Inline JavaScript in many templates
-- Shared assets in `static/`
-- `Chart.js` is used by `templates/analytics.html`
+- Server-rendered HTML templates in `frontend/templates/`
+- Page scripts in `frontend/static/js/` and page styles in `frontend/static/css/`
+- `Chart.js` is used on the Analytics and Sentiment pages
 - `Font Awesome` and Google Fonts are loaded from CDNs
 
 ## 3. Project Structure
 
 ### Entry point and app wiring
 
-- `app.py`
+- `backend/app.py`
   Main Flask application. Initializes config, database, login manager, AI modules, routes, and helper functions.
 
-- `config.py`
+- `backend/config.py`
   Central configuration class. Defines database path, upload folder, API keys, Qdrant settings, session settings, and language lists.
 
-- `extensions.py`
+- `backend/extensions.py`
   Holds shared extension instances:
   - `db`
   - `login_manager`
@@ -73,60 +72,57 @@ The project name used in the README and UI is `InsightFlow AI`.
 
 ### Data layer
 
-- `models.py`
+- `backend/models.py`
   Defines all database models and their relationships.
 
 ### Feature modules
 
-- `modules/transcription.py`
+- `backend/modules/transcription.py`
   AssemblyAI transcription client and transcript formatter.
 
-- `modules/summarizer_module.py`
+- `backend/modules/summarizer_module.py`
   Groq-powered meeting summarizer with multilingual prompting.
 
-- `modules/action_item_module.py`
+- `backend/modules/action_item_module.py`
   Groq-powered task extraction from transcripts with JSON parsing and fallback regex extraction.
 
-- `modules/sentiment_module.py`
+- `backend/modules/sentiment_module.py`
   Hybrid sentiment/emotion analysis using TextBlob plus custom keyword scoring.
 
-- `modules/translation_module.py`
+- `backend/modules/translation_module.py`
   Translation service with multiple free API fallbacks.
 
-- `modules/live_transcription_module.py`
+- `backend/modules/live_transcription_module.py`
   Manages live session state, transcript segments, language detection, and persistence into the database.
 
-- `modules/youtube_processor.py`
+- `backend/modules/youtube_processor.py`
   Handles YouTube metadata lookup and audio extraction with `yt-dlp`.
 
-- `modules/youtube_transcript_api.py`
+- `backend/modules/youtube_transcript_api.py`
   Separate subtitle-scraping helper for YouTube transcripts without FFmpeg or API keys.
 
 ### Service layer
 
-- `services/chat_service.py`
+- `backend/services/chat_service.py`
   Transcript-aware Q&A service. Retrieves context from Qdrant first, then falls back to local DB keyword scoring.
 
-- `services/rag_index_service.py`
+- `backend/services/rag_index_service.py`
   Builds transcript chunks, creates vectors, manages the Qdrant collection, indexes transcripts, and searches chunks.
 
 ### Frontend views
 
-- `templates/`
-  Full HTML pages for each product area.
+- `frontend/templates/`
+  One HTML file per page. `base.html`, `app_base.html`, `auth_base.html`, `_brand.html` and `_parts.html` hold the shared parts.
 
-- `static/ai_chat.js`
+- `frontend/static/ai_chat.js`
   Dedicated frontend logic for transcript-aware chat.
 
-- `static/ai_chat.css`
-  Chat page styling.
-
-- `static/script.js`
-  Older generic frontend script with some endpoint references that do not match current backend routes.
+- `frontend/static/css/` and `frontend/static/js/`
+  Styles and scripts. `theme.css`, `components.css` and `ui.js` are shared by several pages.
 
 ## 4. Configuration and Environment Variables
 
-Defined in `config.py`:
+Defined in `backend/config.py`:
 
 - `SECRET_KEY`
 - `ASSEMBLYAI_API_KEY`
@@ -150,7 +146,7 @@ Important note:
 
 ## 5. Database Models and Relationships
 
-All models are defined in `models.py`.
+All models are defined in `backend/models.py`.
 
 ### `User`
 
@@ -283,7 +279,7 @@ Key fields:
 ### Authentication flow
 
 1. Public pages are `/`, `/login`, `/signup`.
-2. `before_request()` in `app.py` blocks protected pages and protected API routes unless `session['user_id']` exists.
+2. `before_request()` in `backend/app.py` blocks protected pages and protected API routes unless `session['user_id']` exists.
 3. `/api/login` validates email and password, then writes session data.
 4. `/api/signup` creates `User` and `UserSettings`.
 5. `/api/logout` clears the session.
@@ -312,7 +308,7 @@ Once transcript text exists, it can feed:
 
 ### 7.1 `TranscriptionModule`
 
-File: `modules/transcription.py`
+File: `backend/modules/transcription.py`
 
 Purpose:
 
@@ -342,13 +338,13 @@ Output shape:
 
 How it connects:
 
-- Initialized in `app.py` as `asr`
+- Initialized in `backend/app.py` as `asr`
 - Used by `/api/transcribe`
 - Used by `/api/youtube/process` when subtitle extraction is not available
 
 ### 7.2 `SummarizerModule`
 
-File: `modules/summarizer_module.py`
+File: `backend/modules/summarizer_module.py`
 
 Purpose:
 
@@ -384,14 +380,14 @@ Length modes:
 
 How it connects:
 
-- Initialized in `app.py` as `summarizer`
+- Initialized in `backend/app.py` as `summarizer`
 - Used by `/api/summarize`
 - Used by `/api/summarize-document`
 - Results are saved into the `Summary` table
 
 ### 7.3 `ActionItemModule`
 
-File: `modules/action_item_module.py`
+File: `backend/modules/action_item_module.py`
 
 Purpose:
 
@@ -424,13 +420,13 @@ Important methods:
 
 How it connects:
 
-- Initialized in `app.py` as `action_extractor`
+- Initialized in `backend/app.py` as `action_extractor`
 - Used by `/api/extract-action-items`
 - Extracted items are converted into `Task` rows in the database
 
 ### 7.4 `SentimentModule`
 
-File: `modules/sentiment_module.py`
+File: `backend/modules/sentiment_module.py`
 
 Purpose:
 
@@ -464,13 +460,13 @@ Important methods:
 
 How it connects:
 
-- Initialized in `app.py` as `sentiment_analyzer`
+- Initialized in `backend/app.py` as `sentiment_analyzer`
 - Used by `/api/sentiment`
 - Results are saved in `SentimentAnalysis`
 
 ### 7.5 `TranslationModule`
 
-File: `modules/translation_module.py`
+File: `backend/modules/translation_module.py`
 
 Purpose:
 
@@ -494,7 +490,7 @@ Important methods:
 
 How it connects:
 
-- Initialized in `app.py` as `translator`
+- Initialized in `backend/app.py` as `translator`
 - Used by `/api/translate`
 - Used by `/api/translate-full`
 - Used by `/api/translate-batch`
@@ -502,7 +498,7 @@ How it connects:
 
 ### 7.6 `LiveTranscriptionModule`
 
-File: `modules/live_transcription_module.py`
+File: `backend/modules/live_transcription_module.py`
 
 Purpose:
 
@@ -513,7 +509,7 @@ Purpose:
 
 Important detail:
 
-- Real-time speech-to-text is now handled through `modules/assemblyai_streaming.py` and the WebSocket route in `app.py`.
+- Real-time speech-to-text is now handled through `backend/modules/assemblyai_streaming.py` and the WebSocket route in `backend/app.py`.
 - `LiveTranscriptionModule` remains the state manager that stores audio chunk metadata, final transcript segments, language detection, and persistence.
 
 Important methods:
@@ -544,12 +540,12 @@ How it connects:
 
 Related file:
 
-- `modules/assemblyai_streaming.py`
+- `backend/modules/assemblyai_streaming.py`
   Bridges browser PCM audio to AssemblyAI Universal Streaming and forwards partial/final transcript events back to the client.
 
 ### 7.7 `YouTubeProcessor`
 
-File: `modules/youtube_processor.py`
+File: `backend/modules/youtube_processor.py`
 
 Purpose:
 
@@ -571,19 +567,19 @@ Important methods currently present:
 
 How it connects:
 
-- Initialized in `app.py` as `youtube_processor`
+- Initialized in `backend/app.py` as `youtube_processor`
 - Used by `/api/youtube/info`
 - Used by `/api/youtube/process`
 
 Current behavior:
 
-- Tries direct caption extraction through `modules/youtube_transcript_api.py`
+- Tries direct caption extraction through `backend/modules/youtube_transcript_api.py`
 - Falls back to subtitle download via `yt-dlp`
 - Falls back again to audio download plus AssemblyAI transcription when captions are unavailable
 
 ### 7.8 `ChatService`
 
-File: `services/chat_service.py`
+File: `backend/services/chat_service.py`
 
 Purpose:
 
@@ -615,12 +611,12 @@ External services:
 
 How it connects:
 
-- Imported in `app.py` as `chat_service`
+- Imported in `backend/app.py` as `chat_service`
 - Used by `/api/chat/query`
 
 ### 7.9 `RagIndexService`
 
-File: `services/rag_index_service.py`
+File: `backend/services/rag_index_service.py`
 
 Purpose:
 
@@ -644,7 +640,7 @@ Major methods:
 
 How it connects:
 
-- Imported in `app.py` as `rag_index_service`
+- Imported in `backend/app.py` as `rag_index_service`
 - Called after transcript creation in:
   - `/api/transcribe`
   - `/api/live/end`
@@ -776,7 +772,7 @@ That means `Transcript` is the central hub of the whole system.
 
 ### Upload transcription path
 
-1. Frontend page: `templates/upload_transcribe.html`
+1. Frontend page: `frontend/templates/upload_transcribe.html`
 2. Calls: `POST /api/transcribe`
 3. Backend route saves file and calls `asr.transcribe_file()`
 4. AssemblyAI returns transcript data
@@ -789,7 +785,7 @@ That means `Transcript` is the central hub of the whole system.
 
 ### Live transcription path
 
-1. Frontend page: `templates/live_transcription.html`
+1. Frontend page: `frontend/templates/live_transcription.html`
 2. Starts a live session through `/api/live/start`
 3. Browser microphone audio is streamed to `/api/live/stream` over WebSocket
 4. `AssemblyAIStreamingSession` proxies that audio to AssemblyAI Universal Streaming
@@ -829,7 +825,7 @@ That means `Transcript` is the central hub of the whole system.
 
 ### AI chat path
 
-1. Frontend page: `templates/ai_chat.html` + `static/ai_chat.js`
+1. Frontend page: `frontend/templates/ai_chat.html` + `frontend/static/ai_chat.js`
 2. User asks a question through `/api/chat/query`
 3. `ChatService` retrieves transcript chunks
 4. Qdrant is used if configured
@@ -887,7 +883,7 @@ That means `Transcript` is the central hub of the whole system.
 ### `ai_chat.html`
 
 - Transcript-aware AI chat UI
-- Uses `static/ai_chat.js`
+- Uses `frontend/static/ai_chat.js`
 
 ### `speaker_identification.html`
 
@@ -925,7 +921,6 @@ That means `Transcript` is the central hub of the whole system.
 - LibreTranslate public instances
 - Google Translate public endpoints
 - YouTube metadata/audio extraction through `yt-dlp`
-- `ui-avatars.com` for profile avatar images in templates
 
 ### Present in dependencies or config but not clearly active in current code
 
@@ -968,7 +963,7 @@ Stores uploaded media and transcript files under:
 
 Stores transcript chunks and vector embeddings for AI chat retrieval.
 
-## 13. Important Helper Functions in `app.py`
+## 13. Important Helper Functions in `backend/app.py`
 
 - `get_local_file_path(user_id, filename, subfolder='')`
   Creates timestamped file paths inside `uploads/`.
@@ -995,7 +990,7 @@ Stores transcript chunks and vector embeddings for AI chat retrieval.
 
 These are important because they affect how accurate the project report should be.
 
-### Frontend expects endpoints that do not exist in `app.py`
+### Frontend expects endpoints that do not exist in `backend/app.py`
 
 I found frontend references to these endpoints or patterns that do not appear to have matching backend routes:
 
@@ -1004,18 +999,7 @@ I found frontend references to these endpoints or patterns that do not appear to
 - `DELETE /api/transcripts/<id>`
 - `/api/transcripts/list`
 
-In some cases the frontend has fallback behavior. For example, `static/ai_chat.js` tries `/api/transcripts/list` first, then falls back to `/api/transcripts`.
-
-### Older script file appears out of sync
-
-- `static/script.js` references old routes like:
-  - `/transcribe`
-  - `/summarize`
-  - `/action_items`
-  - `/sentiment`
-- Current backend routes use `/api/...`
-
-This file looks like legacy code and may no longer be the active frontend path.
+In some cases the frontend has fallback behavior. For example, `frontend/static/ai_chat.js` tries `/api/transcripts/list` first, then falls back to `/api/transcripts`.
 
 ### Some config/dependencies are not yet integrated
 
@@ -1065,13 +1049,13 @@ If you want to explain the project in one sentence, this is a good summary:
 
 If someone new joins the project, these are the best files to read in order:
 
-1. `app.py`
-2. `models.py`
-3. `config.py`
-4. `modules/transcription.py`
-5. `modules/summarizer_module.py`
-6. `modules/action_item_module.py`
-7. `modules/translation_module.py`
-8. `services/chat_service.py`
-9. `services/rag_index_service.py`
-10. the feature template they are working on, such as `templates/upload_transcribe.html` or `templates/analytics.html`
+1. `backend/app.py`
+2. `backend/models.py`
+3. `backend/config.py`
+4. `backend/modules/transcription.py`
+5. `backend/modules/summarizer_module.py`
+6. `backend/modules/action_item_module.py`
+7. `backend/modules/translation_module.py`
+8. `backend/services/chat_service.py`
+9. `backend/services/rag_index_service.py`
+10. the feature template they are working on, such as `frontend/templates/upload_transcribe.html` or `frontend/templates/analytics.html`

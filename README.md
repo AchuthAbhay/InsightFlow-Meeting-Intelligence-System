@@ -97,13 +97,13 @@ Teams often collect recordings and transcripts but struggle to turn them into us
 
 ## Main Application Areas
 
-- `app.py`: main Flask app, routes, auth/session flow, and API orchestration
-- `models.py`: database models for users, transcripts, summaries, tasks, translations, live sessions, and more
-- `config.py`: environment-driven runtime configuration
-- `modules/`: transcription, live streaming, translation, YouTube, sentiment, summarization, and action-item logic
-- `services/`: chat retrieval and Qdrant indexing services
-- `templates/`: UI pages for each feature area
-- `static/`: shared frontend assets
+- `backend/app.py`: main Flask app, routes, auth/session flow, and API orchestration
+- `backend/models.py`: database models for users, transcripts, summaries, tasks, translations, live sessions, and more
+- `backend/config.py`: environment-driven runtime configuration
+- `backend/modules/`: transcription, live streaming, translation, YouTube, sentiment, summarization, and action-item logic
+- `backend/services/`: chat retrieval and Qdrant indexing services
+- `frontend/templates/`: one HTML file per page, plus shared layouts (`base.html`, `app_base.html`, `auth_base.html`)
+- `frontend/static/`: styles in `css/`, scripts in `js/`, and pictures in `images/`
 - `docs/`: project report and UI screenshots
 
 ## Key Capabilities by Route
@@ -140,30 +140,29 @@ Teams often collect recordings and transcripts but struggle to turn them into us
 
 ```text
 audiotoaction/
-|-- app.py
-|-- config.py
-|-- models.py
-|-- extensions.py
-|-- requirements.txt
-|-- modules/
-|   |-- transcription.py
-|   |-- assemblyai_streaming.py
-|   |-- live_transcription_module.py
-|   |-- summarizer_module.py
-|   |-- action_item_module.py
-|   |-- sentiment_module.py
-|   |-- translation_module.py
-|   |-- youtube_processor.py
-|   `-- youtube_transcript_api.py
-|-- services/
-|   |-- chat_service.py
-|   `-- rag_index_service.py
-|-- templates/
-|-- static/
-`-- docs/
-    |-- project_report.md
-    `-- images/
+|-- backend/                 Python code
+|   |-- app.py               start here: pages and API routes
+|   |-- config.py
+|   |-- models.py
+|   |-- extensions.py
+|   |-- migrate.py           reset or update the database
+|   |-- set_password.py      set a new password for a user
+|   |-- requirements.txt
+|   |-- modules/             transcription, summaries, tasks, translation...
+|   `-- services/            AI chat and transcript search
+|-- frontend/                what people see in the browser
+|   |-- templates/           HTML, one file per page
+|   `-- static/
+|       |-- css/             theme.css holds the colours
+|       |-- js/
+|       `-- images/
+|-- docs/
+|-- .env                     your keys (not in Git)
+|-- instance/                the database (not in Git)
+`-- uploads/                 recordings (not in Git)
 ```
+
+Run every command from the main folder. `.env`, `instance/` and `uploads/` must stay there too, because the database stores where each recording is.
 
 ## Local Setup
 
@@ -177,7 +176,7 @@ python -m venv .venv
 ### 2. Install dependencies
 
 ```powershell
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
 
 ### 3. Create a `.env`
@@ -204,7 +203,7 @@ RAG_CHUNK_OVERLAP=30
 ### 4. Start the app
 
 ```powershell
-python app.py
+python backend/app.py
 ```
 
 The app runs on `http://localhost:5000` by default.
@@ -245,11 +244,6 @@ The app runs on `http://localhost:5000` by default.
 - Qdrant indexing uses a local hashing-based embedding approach rather than hosted embeddings
 - most feature outputs are persisted in the database instead of being transient only
 
-## Known Gaps
-
-- some frontend code still references endpoints that are not implemented on the backend, such as `/api/transcripts/list` and `/api/transcripts/<id>/export/txt`
-- `static/script.js` contains older route references that appear to be legacy code
-- `LiveSession.audio_path` exists, but saved live-session audio serving looks only partially wired in the current backend flow
 
 ## Documentation
 

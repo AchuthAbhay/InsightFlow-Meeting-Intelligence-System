@@ -42,7 +42,11 @@ from services.chat_service import chat_service
 from services.rag_index_service import rag_index_service
 
 # Initialize app
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=os.path.join(Config.FRONTEND_DIR, 'templates'),
+    static_folder=os.path.join(Config.FRONTEND_DIR, 'static'),
+)
 app.config.from_object(Config)
 sock = Sock(app)
 

@@ -6,12 +6,12 @@ print("="*50)
 print("🔍 Testing Setup")
 print("="*50)
 
-# Check current directory
-current_dir = Path.cwd()
-print(f"\n📁 Current directory: {current_dir}")
+# Main project folder
+project_dir = Path(__file__).resolve().parent.parent
+print(f"\n📁 Project folder: {project_dir}")
 
 # Check instance directory
-instance_dir = current_dir / 'instance'
+instance_dir = project_dir / 'instance'
 print(f"\n📁 Instance directory: {instance_dir}")
 print(f"   Exists: {instance_dir.exists()}")
 
