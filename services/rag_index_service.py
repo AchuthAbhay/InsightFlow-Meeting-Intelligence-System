@@ -1,7 +1,6 @@
 import hashlib
 import logging
 import math
-import re
 import uuid
 from collections import Counter
 from typing import Any, Dict, List, Optional
@@ -9,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from flask import current_app
 
 from models import Transcript
+from modules.search_text import search_words
 
 try:
     from qdrant_client import QdrantClient
@@ -33,7 +33,7 @@ class HashingEmbeddingService:
         self.vector_size = vector_size
 
     def embed(self, text: str) -> List[float]:
-        tokens = re.findall(r"[a-zA-Z0-9]{2,}", (text or "").lower())
+        tokens = search_words(text)
         if not tokens:
             return [0.0] * self.vector_size
 
@@ -217,19 +217,21 @@ class RagIndexService:
             )
 
         try:
-            results = client.search(
+            results = client.query_points(
                 collection_name=collection,
-                query_vector=query_vector,
+                query=query_vector,
                 query_filter=qdrant_models.Filter(must=conditions),
                 limit=top_k,
                 with_payload=True,
-            )
+            ).points
         except Exception as error:
-            logger.warning("Qdrant search failed, falling back to DB retrieval: %s", error)
+            logger.warning("Qdrant search failed, continuing without it: %s", error)
             return []
 
         chunks: List[Dict[str, Any]] = []
         for result in results:
+            if result.score <= 0:  # nothing in common with the question
+                continue
             payload = result.payload or {}
             chunks.append(
                 {
@@ -310,9 +312,9 @@ class RagIndexService:
                 return grouped_chunks
 
         full_text = transcript_data.get("text") or transcript_data.get("full_text") or ""
-        return self._split_text_chunks(full_text)
+        return self.split_text_chunks(full_text)
 
-    def _split_text_chunks(self, text: str) -> List[Dict[str, Any]]:
+    def split_text_chunks(self, text: str) -> List[Dict[str, Any]]:
         text = (text or "").strip()
         if not text:
             return []
