@@ -216,14 +216,14 @@ def signup_page():
 @app.route("/api/login", methods=["POST"])
 def api_login():
     data = request.get_json()
-    email = data.get('email')
+    email = (data.get('email') or '').strip().lower()
     password = data.get('password')
     remember = data.get('remember', False)
     
     if not email or not password:
         return jsonify({"success": False, "error": "Email and password required"}), 400
     
-    user = User.query.filter_by(email=email).first()
+    user = User.query.filter(db.func.lower(User.email) == email).first()
     
     if user and user.check_password(password):
         session['user_id'] = user.id
@@ -247,7 +247,7 @@ def api_signup():
     
     first_name = data.get('firstName', '')
     last_name = data.get('lastName', '')
-    email = data.get('email', '')
+    email = (data.get('email') or '').strip().lower()
     password = data.get('password', '')
     security_level = data.get('securityLevel', 'standard')
     security_pin = data.get('securityPin', '')
@@ -266,7 +266,7 @@ def api_signup():
     if len(password) < 6:
         return jsonify({"success": False, "error": "Password must be at least 6 characters"}), 400
     
-    if User.query.filter_by(email=email).first():
+    if User.query.filter(db.func.lower(User.email) == email).first():
         return jsonify({"success": False, "error": "Email already registered"}), 400
     
     if User.query.filter_by(username=username).first():
@@ -432,8 +432,10 @@ def update_user_profile():
         user.job_title = data['job_title']
     if 'department' in data:
         user.department = data['department']
-    if 'email' in data and data['email'] != user.email:
-        if User.query.filter_by(email=data['email']).first():
+    if 'email' in data:
+        data['email'] = (data['email'] or '').strip().lower()
+    if data.get('email') and data['email'] != user.email:
+        if User.query.filter(db.func.lower(User.email) == data['email'], User.id != user.id).first():
             return jsonify({"success": False, "error": "Email in use"}), 400
         user.email = data['email']
         session['user_email'] = data['email']
