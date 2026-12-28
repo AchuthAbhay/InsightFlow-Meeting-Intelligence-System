@@ -1166,15 +1166,27 @@
             background: var(--bg-dark);
             min-width: 140px;
             border-radius: 16px;
-            z-index: 10;
+            z-index: 1000;
             margin-top: 8px;
             border: 1px solid var(--border-light);
             overflow: hidden;
             box-shadow: var(--shadow-lg);
+            animation: slideDown 0.2s ease;
         }
 
-        .download-dropdown:hover .dropdown-content {
+        .dropdown-content.show {
             display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .dropdown-content button {
@@ -2001,8 +2013,9 @@
                         <h4><i class="fab fa-youtube"></i> External Links</h4>
                         <div class="url-input-group">
                             <input type="text" class="url-input" id="externalUrl" placeholder="Paste YouTube URL or audio/video link...">
-                            <button class="browse-btn" onclick="processExternalUrl()" style="padding: 12px 24px;"><i class="fas fa-link"></i> Process</button>
+                            <button class="browse-btn" id="youtubeProcessBtn" onclick="processExternalUrl()" style="padding: 12px 24px;"><i class="fas fa-link"></i> Process</button>
                         </div>
+                        <p id="youtubeProcessStatus" style="margin-top:10px;font-size:12px;color:var(--text-muted);min-height:18px;"></p>
                     </div>
 
                     <!-- Language Settings -->
@@ -2116,7 +2129,7 @@
                 <div id="tab-transcript" class="tab-content active">
                     <div class="language-info-bar" id="languageInfoBar" style="display: none;">
                         <div class="lang-info-item"><i class="fas fa-microphone"></i><span>Detected: <strong id="detectedLanguage">English</strong></span></div>
-                        <div class="lang-info-item"><i class="fas fa-check-circle"></i><span>Confidence: <strong id="languageConfidence">98%</strong></span></div>
+                        <div class="lang-info-item"><i class="fas fa-check-circle"></i><span>Confidence: <strong id="languageConfidence">—</strong></span></div>
                         <div class="lang-info-item"><i class="fas fa-clock"></i><span>Duration: <strong id="durationDisplay">00:00</strong></span></div>
                     </div>
                     <div class="transcript-placeholder" id="transcriptPlaceholder">
@@ -2169,6 +2182,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -2230,48 +2244,96 @@
         }
 
         // ========== EXTERNAL URL PROCESSING ==========
-        function processExternalUrl() {
+        async function processExternalUrl() {
             const url = document.getElementById('externalUrl').value.trim();
             if (!url) {
                 showNotification('Please enter a URL', 'error');
                 return;
             }
 
-            // YouTube URL detection
-            const youtubeRegex = /(youtube\.com\/watch\?v=|youtu\.be\/)([^&]+)/;
-            const match = url.match(youtubeRegex);
-            
-            if (match) {
-                showNotification('YouTube processing coming soon! Please upload file directly for now.', 'info');
-            } else {
-                const audioExt = url.match(/\.(mp3|wav|m4a|mp4)$/i);
-                if (audioExt) {
-                    currentAudioUrl = url;
-                    const fileName = url.split('/').pop() || 'external_audio';
-                    simulateTranscription(fileName);
-                } else {
-                    showNotification('Please provide a direct audio file URL or YouTube link', 'error');
-                }
-            }
+            await processYouTubeUrl(url);
         }
 
-        function simulateTranscription(fileName) {
-            showNotification('Processing external URL...', 'info');
-            setTimeout(() => {
-                const mockTranscript = {
-                    segments: [
-                        { speaker: 'Speaker A', text: 'This is a sample transcription from the external URL.', start: 0, end: 5000 },
-                        { speaker: 'Speaker B', text: 'The system will process your audio file and provide accurate transcription.', start: 5000, end: 10000 },
-                        { speaker: 'Speaker A', text: 'Multiple languages are supported including Hindi, Marathi, Tamil, and more.', start: 10000, end: 15000 }
-                    ],
-                    metadata: { language: 'en', language_name: 'English', confidence: 0.95, total_words: 45 }
-                };
-                currentTranscript = mockTranscript;
-                syncCurrentTranscriptId(Date.now());
-                displayTranscript(mockTranscript, 'English');
-                showNotification('Transcription completed!', 'success');
+        function setYouTubeStatus(text, tone = 'muted') {
+            const el = document.getElementById('youtubeProcessStatus');
+            if (!el) return;
+            const colors = {
+                muted: 'var(--text-muted)',
+                info: '#93C5FD',
+                success: '#6EE7B7',
+                warn: '#FCD34D',
+            };
+            el.style.color = colors[tone] || colors.muted;
+            if (!text) {
+                el.innerHTML = '';
+                return;
+            }
+            const icons = {
+                info: '<i class="fas fa-circle-notch fa-spin" style="margin-right:6px;"></i>',
+                success: '<i class="fas fa-bolt" style="margin-right:6px;color:#6EE7B7;"></i>',
+                warn: '<i class="fas fa-download" style="margin-right:6px;color:#FCD34D;"></i>',
+                muted: '',
+            };
+            el.innerHTML = `${icons[tone] || ''}${escapeHtml(text)}`;
+        }
+
+        async function processYouTubeUrl(url) {
+            const processBtn = document.getElementById('youtubeProcessBtn') || document.querySelector('button[onclick="processExternalUrl()"]');
+            const languageSelect = document.getElementById('languageSelect');
+            const language = languageSelect ? languageSelect.value : 'auto';
+
+            try {
+                if (processBtn) {
+                    processBtn.disabled = true;
+                    processBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+                }
+
+                setYouTubeStatus('Getting the transcript. This can take a few minutes for long recordings...', 'info');
+                showNotification('Processing link...', 'info');
+
+                const response = await fetch('/api/youtube/process', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        url,
+                        language
+                    })
+                });
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || 'YouTube processing failed');
+                }
+
+                currentTranscript = result.transcript;
+                syncCurrentTranscriptId(result.db_id || null);
+                currentAudioUrl = null;
+
+                displayTranscript(result.transcript);
+
+                const method = result.processing_method || '';
+                if (method === 'youtube_captions' || method === 'youtube_captions_ytdlp') {
+                    setYouTubeStatus(result.message || 'Loaded from YouTube captions (fast).', 'success');
+                } else if (method === 'assemblyai') {
+                    setYouTubeStatus(result.message || 'Transcribed via AssemblyAI (no speaker diarization).', 'warn');
+                } else {
+                    setYouTubeStatus(result.message || 'Done.', 'success');
+                }
+
+                showNotification(result.message || 'YouTube video processed successfully!', 'success');
                 loadTranscripts();
-            }, 2000);
+            } catch (error) {
+                setYouTubeStatus(error.message || 'Failed', 'warn');
+                showNotification(error.message || 'Failed to process YouTube URL', 'error');
+            } finally {
+                if (processBtn) {
+                    processBtn.disabled = false;
+                    processBtn.innerHTML = '<i class="fas fa-link"></i> Process';
+                }
+            }
         }
 
         // ========== WORD/SENTENCE HIGHLIGHTING ==========
@@ -2409,19 +2471,99 @@
             };
         }
 
+        const DISPLAY_LANGUAGE_NAMES = {
+            en: 'English', hi: 'Hindi', mr: 'Marathi', ta: 'Tamil', te: 'Telugu',
+            bn: 'Bengali', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi',
+            es: 'Spanish', fr: 'French', de: 'German', ja: 'Japanese', zh: 'Chinese',
+        };
+
+        function detectLanguageFromText(text) {
+            if (!text || !text.trim()) return 'en';
+            const sample = text.trim().slice(0, 8000);
+            if (/[\u0900-\u097F]/.test(sample)) {
+                if (/(?:है|का|में|को|मैं|आप|हम)/i.test(sample)) return 'hi';
+                if (/(?:आहे|मी|तुम्ही)/i.test(sample)) return 'mr';
+            }
+            if (/[\u0980-\u09FF]/.test(sample)) return 'bn';
+            if (/[\u0B80-\u0BFF]/.test(sample)) return 'ta';
+            if (/[\u0C00-\u0C7F]/.test(sample)) return 'te';
+            if (/[\u0A80-\u0AFF]/.test(sample)) return 'gu';
+            if (/[\u0C80-\u0CFF]/.test(sample)) return 'kn';
+            if (/[\u0D00-\u0D7F]/.test(sample)) return 'ml';
+            if (/[\u0A00-\u0A7F]/.test(sample)) return 'pa';
+            if (/[a-zA-Z]{3,}/.test(sample)) return 'en';
+            return 'en';
+        }
+
+        function computeTranscriptMetrics(transcript, languageNameOverride = null) {
+            const meta = transcript.metadata || {};
+            const segments = transcript.segments || [];
+            const fullText = segments.map(s => (s.text || '')).join(' ').trim();
+
+            let totalWordCount = meta.total_words;
+            if (!totalWordCount && fullText) {
+                totalWordCount = fullText.split(/\s+/).filter(Boolean).length;
+            }
+
+            const speakerSet = new Set(segments.map(s => s.speaker).filter(Boolean));
+            const speakerCount = meta.speaker_count || speakerSet.size || (segments.length ? 1 : 0);
+
+            let durationSec = 0;
+            if (meta.duration != null && Number(meta.duration) > 0) {
+                durationSec = Number(meta.duration);
+            } else if (segments.length) {
+                const maxEnd = Math.max(...segments.map(s => Number(s.end) || 0));
+                durationSec = maxEnd > 1000 ? maxEnd / 1000 : maxEnd;
+            }
+
+            let languageName = languageNameOverride;
+            if (!languageName) {
+                const codeFromText = detectLanguageFromText(fullText);
+                const code = codeFromText || String(meta.language || 'en').split('-')[0];
+                languageName = DISPLAY_LANGUAGE_NAMES[code] || meta.language_name || 'Unknown';
+            }
+
+            let confidenceLabel = '—';
+            if (meta.confidence != null && meta.confidence !== '') {
+                const raw = Number(meta.confidence);
+                if (!Number.isNaN(raw)) {
+                    const pct = raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
+                    confidenceLabel = `${Math.min(100, Math.max(0, pct))}%`;
+                }
+            }
+
+            return {
+                totalWordCount: totalWordCount || 0,
+                speakerCount,
+                durationSec,
+                languageName,
+                confidenceLabel,
+                speakers: speakerSet,
+            };
+        }
+
+        function applyTranscriptMetrics(metrics) {
+            const durationStr = formatDuration(metrics.durationSec);
+            document.getElementById('totalSpeakers').textContent = metrics.speakerCount;
+            document.getElementById('totalWords').textContent = metrics.totalWordCount;
+            document.getElementById('durationDisplay').textContent = durationStr;
+            document.getElementById('statsDuration').textContent = durationStr;
+            document.getElementById('displayLanguage').textContent = metrics.languageName;
+            document.getElementById('detectedLanguage').textContent = metrics.languageName;
+            document.getElementById('languageConfidence').textContent = metrics.confidenceLabel;
+        }
+
         // ========== DISPLAY TRANSCRIPT WITH WORD-LEVEL HIGHLIGHTING ==========
-        function displayTranscript(transcript, languageName = 'English') {
+        function displayTranscript(transcript, languageName = null) {
             if (!transcript || !transcript.segments) return;
 
+            const metrics = computeTranscriptMetrics(transcript, languageName);
             const transcriptContent = document.getElementById('transcriptContent');
             let html = '';
-            let totalWordCount = 0;
-            const speakers = new Set();
 
             transcript.segments.forEach((segment, index) => {
-                speakers.add(segment.speaker);
+                metrics.speakers.add(segment.speaker);
                 const words = segment.text.split(' ');
-                totalWordCount += words.length;
 
                 const sentences = segment.text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [segment.text];
                 
@@ -2429,17 +2571,17 @@
                     <div class="speaker-block" id="segment-${index}">
                         <div class="speaker-header">
                             <i class="fas fa-user-circle"></i>
-                            <span>${segment.speaker}</span>
-                            <button class="icon-btn" onclick="renameSpeaker('${segment.speaker}')" style="margin-left: 8px; padding: 4px 8px;"><i class="fas fa-edit"></i></button>
+                            <span>${escapeHtml(segment.speaker)}</span>
+                            <button class="icon-btn" onclick="renameSpeaker(${escapeHtml(JSON.stringify(segment.speaker))})" style="margin-left: 8px; padding: 4px 8px;"><i class="fas fa-edit"></i></button>
                         </div>
                         <div class="speaker-text" id="text-${index}">
                 `;
 
                 sentences.forEach((sentence, sentIdx) => {
                     const sentenceWords = sentence.trim().split(' ');
-                    html += `<span class="sentence" data-sentence="${sentIdx}" onclick="showHighlightModal('${escapeHtml(sentence.trim())}', this, false)" ondblclick="showNoteModal('${escapeHtml(sentence.trim())}', this)">`;
+                    html += `<span class="sentence" data-sentence="${sentIdx}" onclick="showHighlightModal(${escapeHtml(JSON.stringify(sentence.trim()))}, this, false)" ondblclick="showNoteModal(${escapeHtml(JSON.stringify(sentence.trim()))}, this)">`;
                     sentenceWords.forEach((word, wordIdx) => {
-                        html += `<span class="word" data-word="${wordIdx}" onclick="event.stopPropagation(); showHighlightModal('${escapeHtml(word)}', this, true)" ondblclick="event.stopPropagation(); showNoteModal('${escapeHtml(word)}', this)">${escapeHtml(word)}</span> `;
+                        html += `<span class="word" data-word="${wordIdx}" onclick="event.stopPropagation(); showHighlightModal(${escapeHtml(JSON.stringify(word))}, this, true)" ondblclick="event.stopPropagation(); showNoteModal(${escapeHtml(JSON.stringify(word))}, this)">${escapeHtml(word)}</span> `;
                     });
                     html += `</span> `;
                 });
@@ -2448,7 +2590,7 @@
                         </div>
                         <div class="timestamp">${formatTime(segment.start)} - ${formatTime(segment.end)}</div>
                         <div class="action-buttons-group">
-                            <button class="icon-btn" onclick="showNoteModal('${escapeHtml(segment.text).replace(/'/g, "\\'")}', this)"><i class="fas fa-sticky-note"></i> Add Note</button>
+                            <button class="icon-btn" onclick="showNoteModal(${escapeHtml(JSON.stringify(segment.text))}, this)"><i class="fas fa-sticky-note"></i> Add Note</button>
                             <button class="icon-btn" onclick="translateSegment(${index})"><i class="fas fa-language"></i> Translate Segment</button>
                         </div>
                     </div>
@@ -2456,19 +2598,8 @@
             });
 
             transcriptContent.innerHTML = html;
+            applyTranscriptMetrics(metrics);
 
-            document.getElementById('totalSpeakers').textContent = speakers.size;
-            document.getElementById('totalWords').textContent = totalWordCount;
-            
-            const durationMinutes = Math.ceil(totalWordCount / 150);
-            const mins = Math.floor(durationMinutes);
-            const secs = (durationMinutes % 1) * 60;
-            const durationStr = `${mins}:${Math.floor(secs).toString().padStart(2, '0')}`;
-            document.getElementById('durationDisplay').textContent = durationStr;
-            document.getElementById('statsDuration').textContent = durationStr;
-            document.getElementById('displayLanguage').textContent = languageName;
-            document.getElementById('detectedLanguage').textContent = languageName;
-            
             document.getElementById('transcriptPlaceholder').style.display = 'none';
             document.getElementById('transcriptDisplay').style.display = 'block';
             document.getElementById('resultsActions').style.display = 'flex';
@@ -2505,7 +2636,7 @@
                                                 <span><i class="fas fa-calendar"></i> ${new Date(t.created_at).toLocaleDateString()}</span>
                                             </div>
                                         </div>
-                                        <span class="language-badge">${t.language_name || t.language || 'EN'}</span>
+                                        <span class="language-badge">${escapeHtml(t.language_name || t.language || 'EN')}</span>
                                     </div>
                                 `).join('')}
                             </div>
@@ -2519,14 +2650,13 @@
         }
 
         // ========== HELPER FUNCTIONS ==========
-        function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, function(m) { if(m === '&') return '&amp;'; if(m === '<') return '&lt;'; if(m === '>') return '&gt;'; return m; }); }
         function formatDuration(seconds) { if(!seconds) return '00:00'; const mins = Math.floor(seconds / 60); const secs = Math.floor(seconds % 60); return `${mins}:${secs.toString().padStart(2,'0')}`; }
         function formatTime(ms) { if(!ms) return '00:00'; const seconds = Math.floor(ms / 1000); const mins = Math.floor(seconds / 60); const secs = seconds % 60; return `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`; }
 
         function showNotification(message, type = 'success') {
             const notification = document.createElement('div');
             notification.style.cssText = `position:fixed; top:20px; right:20px; background:${type === 'success' ? 'linear-gradient(135deg,#10B981,#34D399)' : 'linear-gradient(135deg,#EF4444,#F87171)'}; color:white; padding:12px 24px; border-radius:40px; z-index:9999; animation:slideInRight 0.3s ease;`;
-            notification.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i> ${message}`;
+            notification.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i> ${escapeHtml(message)}`;
             document.body.appendChild(notification);
             setTimeout(() => { notification.style.animation = 'slideOutRight 0.3s ease'; setTimeout(() => notification.remove(), 300); }, 3000);
         }
@@ -2553,7 +2683,7 @@
             }
             if (file.size > 100 * 1024 * 1024) { showNotification('File size must be less than 100MB', 'error'); return; }
             selectedFile = file;
-            fileInfo.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+            fileInfo.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> ${escapeHtml(file.name)} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
             transcribeBtn.disabled = false;
             
             currentAudioUrl = URL.createObjectURL(file);
@@ -2598,7 +2728,7 @@
                     
                     setTimeout(() => {
                         progressSection.style.display = 'none';
-                        displayTranscript(data.transcript, data.language_name || 'English');
+                        displayTranscript(data.transcript);
                         showNotification('Transcription completed successfully!', 'success');
                         loadTranscripts();
                     }, 500);
@@ -2639,12 +2769,12 @@
                             <span><i class="fas fa-user-friends"></i> ${t.speaker_count || 0}</span>
                         </div>
                     </div>
-                    <span class="language-badge">${t.language_name || t.language || 'EN'}</span>
+                    <span class="language-badge">${escapeHtml(t.language_name || t.language || 'EN')}</span>
                     <div class="recent-actions-menu">
                         <button class="action-icon" onclick="event.stopPropagation(); viewTranscript(${t.id})" title="View"><i class="fas fa-eye"></i></button>
                         <button class="action-icon" onclick="event.stopPropagation(); downloadTranscript(${t.id})" title="Download"><i class="fas fa-download"></i></button>
-                        <button class="action-icon" onclick="event.stopPropagation(); showRenameModal(${t.id}, '${escapeHtml(t.title || t.filename)}')" title="Rename"><i class="fas fa-edit"></i></button>
-                        <button class="action-icon" onclick="event.stopPropagation(); shareTranscriptItem(${t.id}, '${escapeHtml(t.title || t.filename)}')" title="Share"><i class="fas fa-share-alt"></i></button>
+                        <button class="action-icon" onclick="event.stopPropagation(); showRenameModal(${t.id}, ${escapeHtml(JSON.stringify(t.title || t.filename))})" title="Rename"><i class="fas fa-edit"></i></button>
+                        <button class="action-icon" onclick="event.stopPropagation(); shareTranscriptItem(${t.id}, ${escapeHtml(JSON.stringify(t.title || t.filename))})" title="Share"><i class="fas fa-share-alt"></i></button>
                         <button class="action-icon delete" onclick="event.stopPropagation(); deleteTranscriptItem(${t.id})" title="Delete"><i class="fas fa-trash"></i></button>
                     </div>
                 </div>
@@ -2670,7 +2800,12 @@
                 if (data.success) {
                     currentTranscript = data.transcript.full_data;
                     syncCurrentTranscriptId(data.transcript.id);
-                    displayTranscript(currentTranscript, data.transcript.language_name || 'English');
+                    displayTranscript(currentTranscript);
+                    if (data.transcript.audio_url) {
+                        currentAudioUrl = data.transcript.audio_url;
+                        const audioElement = document.getElementById('transcriptAudio');
+                        if (audioElement) audioElement.src = currentAudioUrl;
+                    }
                     showNotification('Transcript loaded!', 'success');
                     document.querySelector('.results-card').scrollIntoView({ behavior: 'smooth' });
                 }
@@ -2684,6 +2819,10 @@
         async function downloadTranscript(id) {
             try {
                 const response = await fetch(`/api/transcripts/${id}/export/txt`);
+                if (!response.ok) {
+                    const err = await response.json().catch(() => ({}));
+                    throw new Error(err.error || 'Download failed');
+                }
                 const blob = await response.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
@@ -2805,7 +2944,7 @@
             const speakerList = document.getElementById('speakerList');
             speakerList.innerHTML = Object.entries(speakerStats).map(([speaker, stats]) => `
                 <div class="speaker-block">
-                    <div class="speaker-header"><i class="fas fa-user-circle"></i> ${speaker}</div>
+                    <div class="speaker-header"><i class="fas fa-user-circle"></i> ${escapeHtml(speaker)}</div>
                     <div class="speaker-text">${stats.segments} segments • ${stats.words} words</div>
                 </div>
             `).join('');
@@ -2888,11 +3027,13 @@
                 });
                 const data = await response.json();
                 if (data.success) {
-                    translationResult.innerHTML = `<div class="speaker-block"><div class="speaker-header"><i class="fas fa-language"></i> Translation (${targetLang.toUpperCase()})</div><div class="speaker-text" style="white-space: pre-wrap;">${escapeHtml(data.translation)}</div></div>`;
+                    translationResult.innerHTML = `<div class="speaker-block"><div class="speaker-header"><i class="fas fa-language"></i> Translation (${escapeHtml(targetLang.toUpperCase())})</div><div class="speaker-text" style="white-space: pre-wrap;">${escapeHtml(data.translation)}</div></div>`;
                     showNotification('Translation completed!', 'success');
+                } else {
+                    throw new Error(data.error || 'Translation failed');
                 }
             } catch (error) {
-                translationResult.innerHTML = '<p style="color: var(--accent-danger);">Translation failed</p>';
+                translationResult.innerHTML = `<p style="color: var(--accent-danger);">${escapeHtml(error.message)}</p>`;
             }
         }
 
@@ -2915,14 +3056,24 @@
                 if (data.success) {
                     translationDiv.innerHTML = `${escapeHtml(data.translation)}<br><small style="color: var(--text-muted); display: block; margin-top: 8px;">Original: ${escapeHtml(segment.text)}</small>`;
                     showNotification('Segment translated!', 'success');
+                } else {
+                    throw new Error(data.error || 'Translation failed');
                 }
             } catch (error) {
                 translationDiv.innerHTML = originalText;
-                showNotification('Translation failed', 'error');
+                showNotification(error.message, 'error');
             }
         }
 
         // ========== EXPORT FUNCTIONS ==========
+        function toggleExportDropdown(e) {
+            e.stopPropagation();
+            const dropdown = e.target.closest('.download-dropdown');
+            if (!dropdown) return;
+            const content = dropdown.querySelector('.dropdown-content');
+            content.classList.toggle('show');
+        }
+
         function exportAs(format) {
             if (!currentTranscript) return;
             const text = currentTranscript.segments.map(s => `${s.speaker}: ${s.text}`).join('\n\n');
@@ -2931,8 +3082,14 @@
             const a = document.createElement('a');
             a.href = url;
             a.download = `transcript_${new Date().toISOString().slice(0,10)}.${format}`;
+            document.body.appendChild(a);
             a.click();
+            document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            
+            // Close dropdown after export
+            const dropdown = document.querySelector('.download-dropdown .dropdown-content');
+            if (dropdown) dropdown.classList.remove('show');
             showNotification('Downloaded!', 'success');
         }
 
@@ -2951,6 +3108,24 @@
         }
 
         // ========== INITIALIZATION ==========
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            const dropdowns = document.querySelectorAll('.download-dropdown .dropdown-content');
+            dropdowns.forEach(dropdown => {
+                if (!dropdown.closest('.download-dropdown').contains(e.target)) {
+                    dropdown.classList.remove('show');
+                }
+            });
+        });
+
+        // Attach click handler to all download buttons
+        document.addEventListener('DOMContentLoaded', () => {
+            const downloadButtons = document.querySelectorAll('.download-dropdown > .action-btn');
+            downloadButtons.forEach(btn => {
+                btn.addEventListener('click', toggleExportDropdown);
+            });
+        });
+
         document.getElementById('autoDetect').addEventListener('change', function(e) {
             const languageSelect = document.getElementById('languageSelect');
             languageSelect.disabled = this.checked;

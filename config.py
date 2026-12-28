@@ -30,6 +30,9 @@ class Config:
     
     # ========== API KEYS ==========
     ASSEMBLYAI_API_KEY = os.environ.get('ASSEMBLYAI_API_KEY', '')
+    # Universal Streaming (live transcription) — requires speech_model on every connection
+    ASSEMBLYAI_STREAMING_MODEL = os.environ.get('ASSEMBLYAI_STREAMING_MODEL', 'u3-rt-pro')
+    ASSEMBLYAI_STREAMING_SAMPLE_RATE = int(os.environ.get('ASSEMBLYAI_STREAMING_SAMPLE_RATE', '16000'))
     SARVAM_API_KEY = os.environ.get('SARVAM_API_KEY', '')
     GOOGLE_GEMINI_API_KEY = os.environ.get('GOOGLE_GEMINI_API_KEY', '')
     GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
@@ -37,7 +40,10 @@ class Config:
     QDRANT_API_KEY = os.environ.get('QDRANT_API_KEY', '')
     QDRANT_COLLECTION = os.environ.get('QDRANT_COLLECTION')
     QDRANT_VECTOR_SIZE = int(os.environ.get('QDRANT_VECTOR_SIZE', '256'))
-    GROQ_CHAT_MODEL = os.environ.get('GROQ_CHAT_MODEL', 'llama-3.1-8b-instant')
+    # Summaries, action items and sentiment
+    GROQ_MODEL = os.environ.get('GROQ_MODEL') or 'openai/gpt-oss-120b'
+    # Transcript chat
+    GROQ_CHAT_MODEL = os.environ.get('GROQ_CHAT_MODEL') or 'openai/gpt-oss-20b'
     RAG_TOP_K = int(os.environ.get('RAG_TOP_K', '5'))
     RAG_CHUNK_WORDS = int(os.environ.get('RAG_CHUNK_WORDS', '120'))
     RAG_CHUNK_OVERLAP = int(os.environ.get('RAG_CHUNK_OVERLAP', '30'))

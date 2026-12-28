@@ -1,12 +1,23 @@
 # sentiment_module.py
-import re
+import json
 import logging
-from textblob import TextBlob
-from typing import Dict, List, Tuple, Optional
-from collections import Counter
-import numpy as np
+import os
+import re
+from typing import Dict, List, Optional
+
+from dotenv import load_dotenv
+
+try:
+    from groq import Groq
+except Exception:  # pragma: no cover - optional dependency path
+    Groq = None
+
+from config import Config
+from modules.groq_options import LONG_TEXT_RETRIES, completion_options
+from modules.text_chunks import split_for_model
 
 logger = logging.getLogger(__name__)
+load_dotenv()
 
 class SentimentModule:
     """
@@ -93,7 +104,20 @@ class SentimentModule:
     
     def __init__(self):
         """Initialize the SentimentModule"""
-        logger.info("Enhanced SentimentModule initialized with multi-emotion detection")
+        self.model = Config.GROQ_MODEL
+        self.client = None
+
+        api_key = os.getenv("GROQ_API_KEY")
+        if api_key and Groq is not None:
+            try:
+                self.client = Groq(api_key=api_key, max_retries=LONG_TEXT_RETRIES)
+            except Exception as error:
+                logger.warning("Groq sentiment client initialization failed: %s", error)
+
+        logger.info(
+            "Enhanced SentimentModule initialized with multi-emotion detection%s",
+            " and Groq enhancement" if self.client is not None else ""
+        )
         
     def analyze(self, text: str, language: str = 'auto') -> Dict:
         """
@@ -112,42 +136,45 @@ class SentimentModule:
             
             # Detect language if auto
             detected_lang = self._detect_language(text) if language == 'auto' else language
-            
-            # Get TextBlob sentiment (works for English)
-            blob = TextBlob(text)
-            polarity = blob.sentiment.polarity
-            subjectivity = blob.sentiment.subjectivity
-            
-            # Analyze emotions
-            emotion_scores = self._analyze_emotions(text, detected_lang)
-            
-            # Calculate overall sentiment from emotion scores
-            overall_sentiment = self._calculate_overall_sentiment(emotion_scores, polarity)
-            
-            # Calculate confidence based on keyword matches
-            confidence = self._calculate_confidence(emotion_scores)
-            
-            # Detect intensity (how strong the emotion is)
-            intensity = self._detect_intensity(text, detected_lang)
-            
-            # Detect emotional shifts in text
-            emotional_shifts = self._detect_emotional_shifts(text, detected_lang)
-            
-            # Get dominant emotion
-            dominant_emotion = max(emotion_scores, key=emotion_scores.get) if emotion_scores else 'neutral'
-            
+            heuristic_result = self._analyze_with_heuristics(text, detected_lang)
+            llm_result = self._analyze_with_llm(text, detected_lang)
+
+            if llm_result:
+                blended_scores = self._blend_emotion_scores(
+                    primary=llm_result["emotion_scores"],
+                    secondary=heuristic_result["emotion_scores"],
+                    primary_weight=0.82,
+                )
+                dominant_emotion = max(blended_scores, key=blended_scores.get) if blended_scores else 'neutral'
+                overall_sentiment = llm_result.get("sentiment") or self._calculate_overall_sentiment(
+                    blended_scores,
+                    heuristic_result["polarity_score"],
+                )
+
+                return {
+                    "success": True,
+                    "sentiment": overall_sentiment,
+                    "dominant_emotion": dominant_emotion,
+                    "emotion_scores": blended_scores,
+                    "polarity_score": heuristic_result["polarity_score"],
+                    "subjectivity": heuristic_result["subjectivity"],
+                    "confidence": round(
+                        max(llm_result.get("confidence", 0.0), heuristic_result["confidence"]),
+                        3,
+                    ),
+                    "intensity": llm_result.get("intensity") or heuristic_result["intensity"],
+                    "emotional_shifts": heuristic_result["emotional_shifts"],
+                    "language": llm_result.get("language") or detected_lang,
+                    "word_count": len(text.split()),
+                    "analysis_method": "groq_hybrid",
+                    "explanation": llm_result.get("explanation", ""),
+                }
+
             return {
                 "success": True,
-                "sentiment": overall_sentiment,
-                "dominant_emotion": dominant_emotion,
-                "emotion_scores": emotion_scores,
-                "polarity_score": round(polarity, 3),
-                "subjectivity": round(subjectivity, 3),
-                "confidence": confidence,
-                "intensity": intensity,
-                "emotional_shifts": emotional_shifts,
-                "language": detected_lang,
-                "word_count": len(text.split())
+                **heuristic_result,
+                "word_count": len(text.split()),
+                "analysis_method": "heuristic_fallback",
             }
             
         except Exception as e:
@@ -161,6 +188,217 @@ class SentimentModule:
                 "polarity_score": 0,
                 "confidence": 0
             }
+
+    def _analyze_with_heuristics(self, text: str, detected_lang: str) -> Dict:
+        """Existing heuristic pipeline retained as a robust fallback."""
+        from textblob import TextBlob
+
+        blob = TextBlob(text)
+        polarity = blob.sentiment.polarity
+        subjectivity = blob.sentiment.subjectivity
+        emotion_scores = self._analyze_emotions(text, detected_lang)
+        overall_sentiment = self._calculate_overall_sentiment(emotion_scores, polarity)
+        confidence = self._calculate_confidence(emotion_scores)
+        intensity = self._detect_intensity(text, detected_lang)
+        emotional_shifts = self._detect_emotional_shifts(text, detected_lang)
+        dominant_emotion = max(emotion_scores, key=emotion_scores.get) if emotion_scores else 'neutral'
+
+        return {
+            "sentiment": overall_sentiment,
+            "dominant_emotion": dominant_emotion,
+            "emotion_scores": emotion_scores,
+            "polarity_score": round(polarity, 3),
+            "subjectivity": round(subjectivity, 3),
+            "confidence": confidence,
+            "intensity": intensity,
+            "emotional_shifts": emotional_shifts,
+            "language": detected_lang,
+        }
+
+    def _analyze_with_llm(self, text: str, detected_lang: str) -> Optional[Dict]:
+        """Use Groq for more nuanced sentiment/emotion classification when available."""
+        if self.client is None:
+            return None
+
+        parts = split_for_model(text)
+        results = []
+        for part in parts:
+            result = self._analyze_part_with_llm(part, detected_lang)
+            if result is None:
+                return None
+            results.append(result)
+        return self._combine_results(results, [len(part) for part in parts]) if results else None
+
+    def _combine_results(self, results: List[Dict], sizes: List[int]) -> Dict:
+        """Combine the results for the parts of a long text; longer parts count more"""
+        if len(results) == 1:
+            return results[0]
+
+        shares = [size / sum(sizes) for size in sizes]
+
+        def share_by(key):
+            totals = {}
+            for result, share in zip(results, shares):
+                totals[result[key]] = totals.get(result[key], 0) + share
+            return totals
+
+        sentiments = share_by("sentiment")
+        if min(sentiments.get("Positive", 0), sentiments.get("Negative", 0)) >= 0.25:
+            sentiment = "Mixed"
+        else:
+            sentiment = max(sentiments, key=sentiments.get)
+
+        emotion_scores = {
+            emotion: round(sum(r["emotion_scores"][emotion] * share for r, share in zip(results, shares)), 3)
+            for emotion in results[0]["emotion_scores"]
+        }
+        intensities = share_by("intensity")
+        return {
+            "sentiment": sentiment,
+            "dominant_emotion": max(emotion_scores, key=emotion_scores.get),
+            "emotion_scores": emotion_scores,
+            "confidence": sum(r["confidence"] * share for r, share in zip(results, shares)),
+            "intensity": max(intensities, key=intensities.get),
+            "language": results[0]["language"],
+            "explanation": " ".join(r["explanation"] for r in results if r["explanation"]),
+        }
+
+    def _analyze_part_with_llm(self, text: str, detected_lang: str) -> Optional[Dict]:
+        """Classify one part of the text"""
+        schema = {
+            "sentiment": "Positive | Negative | Neutral | Mixed",
+            "dominant_emotion": "angry | frustrated | happy | sad | anxious | surprised | calm | excited | neutral",
+            "emotion_scores": {
+                "angry": 0.0,
+                "frustrated": 0.0,
+                "happy": 0.0,
+                "sad": 0.0,
+                "anxious": 0.0,
+                "surprised": 0.0,
+                "calm": 0.0,
+                "excited": 0.0,
+                "neutral": 0.0,
+            },
+            "confidence": 0.0,
+            "intensity": "low | medium | high | very_high",
+            "language": detected_lang,
+            "explanation": "short explanation",
+        }
+
+        prompt = f"""
+Analyze the sentiment and emotional tone of the following text.
+Be careful with sarcasm, mixed sentiment, frustration hidden behind polite language, and emotionally nuanced meeting or conversational text.
+
+Return ONLY valid JSON following this exact schema:
+{json.dumps(schema, ensure_ascii=False)}
+
+Rules:
+- Emotion scores must be between 0 and 1.
+- Sentiment must be one of: Positive, Negative, Neutral, Mixed.
+- dominant_emotion must match the highest emotion score.
+- Use "Mixed" if strong positive and negative signals coexist.
+- Keep explanation under 25 words.
+
+Detected language hint: {detected_lang}
+
+Text:
+\"\"\"{text.strip()}\"\"\"
+"""
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert multilingual sentiment and emotion classifier. Output JSON only.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.1,
+                max_tokens=1200,
+                **completion_options(self.model),
+            )
+
+            raw_content = response.choices[0].message.content.strip() if response and response.choices else ""
+            if not raw_content:
+                return None
+
+            parsed = self._parse_json_object(raw_content)
+            if not parsed:
+                return None
+
+            normalized_scores = self._normalize_emotion_scores(parsed.get("emotion_scores", {}))
+            dominant_emotion = max(normalized_scores, key=normalized_scores.get) if normalized_scores else "neutral"
+
+            return {
+                "sentiment": parsed.get("sentiment", "Neutral"),
+                "dominant_emotion": dominant_emotion,
+                "emotion_scores": normalized_scores,
+                "confidence": float(parsed.get("confidence", 0.0) or 0.0),
+                "intensity": parsed.get("intensity", "low"),
+                "language": parsed.get("language", detected_lang),
+                "explanation": str(parsed.get("explanation", "")).strip(),
+            }
+        except Exception as error:
+            logger.warning("Groq sentiment enhancement failed: %s", error)
+            return None
+
+    def _parse_json_object(self, raw_text: str) -> Optional[Dict]:
+        """Extract and parse a JSON object from a model response."""
+        candidate = raw_text.strip()
+        if candidate.startswith("```"):
+            candidate = re.sub(r"^```(?:json)?", "", candidate).strip()
+            candidate = re.sub(r"```$", "", candidate).strip()
+
+        try:
+            parsed = json.loads(candidate)
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            pass
+
+        match = re.search(r"\{.*\}", candidate, re.DOTALL)
+        if not match:
+            return None
+
+        try:
+            parsed = json.loads(match.group(0))
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+
+    def _normalize_emotion_scores(self, scores: Dict) -> Dict[str, float]:
+        """Return a complete, normalized emotion score dictionary."""
+        normalized = self._default_emotion_scores()
+        normalized["neutral"] = 0.0
+
+        for emotion in normalized.keys():
+            try:
+                value = float(scores.get(emotion, 0.0) or 0.0)
+            except Exception:
+                value = 0.0
+            normalized[emotion] = max(0.0, min(1.0, value))
+
+        total = sum(normalized.values())
+        if total <= 0:
+            return self._default_emotion_scores()
+
+        return {emotion: round(score / total, 3) for emotion, score in normalized.items()}
+
+    def _blend_emotion_scores(self, *, primary: Dict[str, float], secondary: Dict[str, float], primary_weight: float) -> Dict[str, float]:
+        """Blend model and heuristic scores to keep behavior stable."""
+        emotions = self._default_emotion_scores().keys()
+        blended = {}
+        for emotion in emotions:
+            blended[emotion] = (primary.get(emotion, 0.0) * primary_weight) + (
+                secondary.get(emotion, 0.0) * (1.0 - primary_weight)
+            )
+
+        total = sum(blended.values())
+        if total <= 0:
+            return self._default_emotion_scores()
+
+        return {emotion: round(score / total, 3) for emotion, score in blended.items()}
     
     def _detect_language(self, text: str) -> str:
         """Detect the language of input text"""

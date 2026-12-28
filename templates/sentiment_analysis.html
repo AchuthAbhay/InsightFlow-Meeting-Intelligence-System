@@ -1589,6 +1589,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // Sidebar Toggle
         const sidebar = document.getElementById('sidebar');
@@ -1637,7 +1638,7 @@
                 recentList.innerHTML = sentimentHistory.slice(-5).reverse().map(s => {
                     const icon = s.sentiment === 'Positive' ? 'fa-smile' : s.sentiment === 'Negative' ? 'fa-frown' : 'fa-meh';
                     const color = s.sentiment === 'Positive' ? 'rgba(16,185,129,0.2)' : s.sentiment === 'Negative' ? 'rgba(239,68,68,0.2)' : 'rgba(245,158,11,0.2)';
-                    return `<div class="recent-item" onclick="loadRecentAnalysis('${s.id}')"><div class="recent-badge" style="background: ${color};"><i class="fas ${icon}"></i></div><div class="recent-text">${s.sentiment} sentiment detected</div><div class="recent-time">${new Date(s.timestamp).toLocaleTimeString()}</div></div>`;
+                    return `<div class="recent-item" onclick="loadRecentAnalysis('${s.id}')"><div class="recent-badge" style="background: ${color};"><i class="fas ${icon}"></i></div><div class="recent-text">${escapeHtml(s.sentiment)} sentiment detected</div><div class="recent-time">${new Date(s.timestamp).toLocaleTimeString()}</div></div>`;
                 }).join('');
             }
         }
@@ -1651,7 +1652,7 @@
                     transcriptsList = data.transcripts;
                     const select = document.getElementById('transcriptSelect');
                     let options = '<option value="">Choose a transcript...</option>';
-                    transcriptsList.forEach(t => { options += `<option value="${t.id}">📝 ${escapeHtml(t.title || t.filename)} - ${t.language_name || 'English'}</option>`; });
+                    transcriptsList.forEach(t => { options += `<option value="${t.id}">📝 ${escapeHtml(t.title || t.filename)} - ${escapeHtml(t.language_name || 'English')}</option>`; });
                     select.innerHTML = options;
                 }
             } catch (error) { console.error('Failed to load transcripts:', error); }
@@ -1761,7 +1762,7 @@
                 const height = 30 + Math.abs(sentimentScore) * 70;
                 const color = sentimentScore > 0.2 ? '#10B981' : sentimentScore < -0.2 ? '#EF4444' : '#F59E0B';
                 const sentimentText = sentimentScore > 0.2 ? 'Positive' : sentimentScore < -0.2 ? 'Negative' : 'Neutral';
-                bars += `<div class="timeline-bar" style="height: ${height}px; background: ${color};" title="Segment ${i+1}: ${sentimentText} (${Math.round(sentimentScore*100)}%)"></div>`;
+                bars += `<div class="timeline-bar" style="height: ${height}px; background: ${color};" title="Segment ${i+1}: ${escapeHtml(sentimentText)} (${Math.round(sentimentScore*100)}%)"></div>`;
             }
             document.getElementById('timelineBars').innerHTML = bars;
         }
@@ -1898,11 +1899,10 @@
             URL.revokeObjectURL(url);
         }
 
-        function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, m => m==='&'?'&amp;':m==='<'?'&lt;':'&gt;'); }
         function showNotification(msg, type) {
             const n = document.createElement('div');
             n.style.cssText = `position:fixed;bottom:20px;right:20px;background:${type==='success'?'#10B981':'#EF4444'};color:white;padding:12px 24px;border-radius:40px;z-index:10001;animation:slideInRight 0.3s ease;`;
-            n.innerHTML = `<i class="fas ${type==='success'?'fa-check-circle':'fa-exclamation-circle'}"></i> ${msg}`;
+            n.innerHTML = `<i class="fas ${type==='success'?'fa-check-circle':'fa-exclamation-circle'}"></i> ${escapeHtml(msg)}`;
             document.body.appendChild(n);
             setTimeout(() => n.remove(), 3000);
         }
@@ -1915,7 +1915,7 @@
             } catch (error) { document.getElementById('userName').textContent = 'User'; }
         }
 
-        document.getElementById('logoutBtn').addEventListener('click', () => { localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
+        document.getElementById('logoutBtn').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
         document.addEventListener('DOMContentLoaded', async () => {
             await loadUserProfile();
             await loadTranscripts();

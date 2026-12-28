@@ -93,7 +93,7 @@
               </button>
             </div>
             <div class="ai-input-footer">
-              <span class="ai-powered-by">Groq / Qdrant / LangChain</span>
+              <span class="ai-powered-by">Groq / Qdrant / Local Retrieval</span>
               <span class="ai-char-count" id="ai-char-count">0/${config.maxChars}</span>
             </div>
           </div>

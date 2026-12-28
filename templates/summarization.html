@@ -1153,14 +1153,26 @@
             background: var(--bg-dark);
             min-width: 90px;
             border-radius: 10px;
-            z-index: 10;
+            z-index: 1000;
             margin-top: 4px;
             border: 1px solid var(--border-light);
             overflow: hidden;
+            animation: slideDown 0.2s ease;
         }
 
-        .download-dropdown:hover .dropdown-content {
+        .dropdown-content.show {
             display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .dropdown-content button {
@@ -1175,6 +1187,7 @@
             gap: 6px;
             color: var(--text-secondary);
             font-size: 10px;
+            transition: all 0.2s ease;
         }
 
         .dropdown-content button:hover {
@@ -1815,8 +1828,8 @@
                             <div class="upload-area-small" id="documentUploadArea">
                                 <i class="fas fa-cloud-upload-alt"></i>
                                 <h4>Click to upload or drag & drop</h4>
-                                <p>TXT, DOC, DOCX, PDF (max 10MB)</p>
-                                <input type="file" id="documentFile" accept=".txt,.doc,.docx,.pdf" hidden>
+                                <p>TXT, DOCX, PDF (max 10MB)</p>
+                                <input type="file" id="documentFile" accept=".txt,.docx,.pdf" hidden>
                             </div>
                             <div class="file-info-small" id="documentInfo" style="display: none;"></div>
                         </div>
@@ -2053,6 +2066,8 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='read_document.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -2222,7 +2237,7 @@
                     let options = '<option value="">Choose a transcript...</option>';
                     data.transcripts.forEach(t => {
                         const date = t.created_at_formatted || new Date(t.timestamp).toLocaleDateString() || '';
-                        options += `<option value="${t.id}" data-full-text="${escapeHtml(t.full_text || t.text || '')}">📝 ${escapeHtml(t.name)} - ${t.language_name} (${date})</option>`;
+                        options += `<option value="${t.id}" data-full-text="${escapeHtml(t.full_text || t.text || '')}">📝 ${escapeHtml(t.name)} - ${escapeHtml(t.language_name)} (${date})</option>`;
                     });
                     select.innerHTML = options;
                     showNotification(`Loaded ${data.transcripts.length} transcripts`, 'success');
@@ -2254,7 +2269,7 @@
                 updateCharCount();
                 originalTextLength = fullText.length;
                 const previewDiv = document.getElementById('transcriptPreview');
-                previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${escapeHtml(transcript.name)} (${transcript.word_count || fullText.split(/\s+/).length} words) - Language: ${transcript.language_name}`;
+                previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${escapeHtml(transcript.name)} (${transcript.word_count || fullText.split(/\s+/).length} words) - Language: ${escapeHtml(transcript.language_name)}`;
                 setTimeout(() => { 
                     if (previewDiv.innerHTML.includes('Loaded:')) {
                         previewDiv.innerHTML = '';
@@ -2295,7 +2310,7 @@
             const validExtensions = ['txt', 'doc', 'docx', 'pdf'];
             const fileExt = file.name.split('.').pop().toLowerCase();
             if (!validExtensions.includes(fileExt)) { 
-                showNotification('Please upload a valid document file (TXT, DOC, DOCX, PDF)', 'error'); 
+                showNotification('Please upload a valid document file (TXT, DOCX, PDF)', 'error'); 
                 return; 
             }
             if (file.size > 10 * 1024 * 1024) { 
@@ -2304,7 +2319,7 @@
             }
             selectedDocument = file;
             docInfo.style.display = 'flex';
-            docInfo.innerHTML = `<i class="fas fa-check-circle"></i><span>${file.name} (${(file.size / 1024).toFixed(2)} KB)</span>`;
+            docInfo.innerHTML = `<i class="fas fa-check-circle"></i><span>${escapeHtml(file.name)} (${(file.size / 1024).toFixed(2)} KB)</span>`;
             showNotification(`Document selected: ${file.name}`, 'success');
         }
 
@@ -2335,16 +2350,6 @@
             showNotification('Cleared all inputs', 'info');
         }
 
-        // Read document file content
-        function readDocument(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => resolve(e.target.result);
-                reader.onerror = () => reject('Failed to read file');
-                reader.readAsText(file);
-            });
-        }
-
         // Generate Summary
         async function generateSummary() {
             let text = '';
@@ -2360,15 +2365,17 @@
                     showNotification('Please upload a document first', 'error');
                     return;
                 }
+                const button = document.getElementById('generateBtn');
+                button.disabled = true;
                 try {
-                    text = await readDocument(selectedDocument);
-                    if (!text.trim()) {
-                        showNotification('Document is empty or could not be read', 'error');
-                        return;
-                    }
+                    const documentText = await readDocumentText(selectedDocument);
+                    text = documentText.text;
+                    if (documentText.warning) showNotification(documentText.warning, 'info');
                 } catch (error) {
-                    showNotification('Failed to read document', 'error');
+                    showNotification(error.message, 'error');
                     return;
+                } finally {
+                    button.disabled = false;
                 }
             }
 
@@ -2686,28 +2693,14 @@
             resultDiv.style.display = 'block';
             resultDiv.innerHTML = '<div style="text-align: center;"><i class="fas fa-circle-notch fa-spin"></i> Translating...</div>';
             try {
-                const chunks = [];
-                let text = currentSummary;
-                while (text.length > 0) {
-                    let chunk = text.substring(0, 450);
-                    const lastPeriod = chunk.lastIndexOf('.');
-                    if (lastPeriod > 200 && text.length > 450) chunk = text.substring(0, lastPeriod + 1);
-                    chunks.push(chunk);
-                    text = text.substring(chunk.length);
-                }
-                let translatedChunks = [];
-                for (let i = 0; i < chunks.length; i++) {
-                    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunks[i])}&langpair=en|${targetLang}`;
-                    const response = await fetch(url);
-                    const data = await response.json();
-                    if (data.responseData && data.responseData.translatedText) {
-                        translatedChunks.push(data.responseData.translatedText);
-                    } else {
-                        translatedChunks.push(chunks[i]);
-                    }
-                    resultDiv.innerHTML = `<div style="text-align: center;"><i class="fas fa-circle-notch fa-spin"></i> Translating... ${Math.round((i + 1) / chunks.length * 100)}%</div>`;
-                }
-                currentTranslationText = translatedChunks.join(' ');
+                const response = await fetch('/api/translate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: currentSummary, source_lang: 'auto', target_lang: targetLang })
+                });
+                const data = await response.json();
+                if (!data.success) throw new Error(data.error || 'Translation failed');
+                currentTranslationText = data.translation;
                 const targetLangName = document.getElementById('translateTargetLang').options[document.getElementById('translateTargetLang').selectedIndex].text;
                 resultDiv.innerHTML = `
                     <div class="translation-result-header">
@@ -2724,9 +2717,51 @@
             }
         }
 
+        function toggleExportDropdown(e) {
+            e.stopPropagation();
+            const dropdown = e.target.closest('.download-dropdown');
+            if (!dropdown) return;
+            const content = dropdown.querySelector('.dropdown-content');
+            content.classList.toggle('show');
+        }
+
         function copySummary() { if (currentSummary) { navigator.clipboard.writeText(currentSummary); showNotification('Copied!', 'success'); } }
         function shareSummary() { if (currentSummary && navigator.share) navigator.share({ title: 'Summary', text: currentSummary }); else showNotification('Manual copy', 'info'); }
-        function downloadSummary(format) { if (!currentSummary) return; const blob = new Blob([currentSummary], { type: 'text/plain' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `summary_${new Date().toISOString().slice(0, 10)}.txt`; a.click(); URL.revokeObjectURL(a.href); showNotification('Downloaded!', 'success'); }
+        function downloadSummary(format) {
+            if (!currentSummary) return;
+            const blob = new Blob([currentSummary], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `summary_${new Date().toISOString().slice(0, 10)}.${format || 'txt'}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(a.href);
+            
+            // Close dropdown after download
+            const dropdown = document.querySelector('.download-dropdown .dropdown-content');
+            if (dropdown) dropdown.classList.remove('show');
+            showNotification('Downloaded!', 'success');
+        }
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            const dropdowns = document.querySelectorAll('.download-dropdown .dropdown-content');
+            dropdowns.forEach(dropdown => {
+                if (!dropdown.closest('.download-dropdown').contains(e.target)) {
+                    dropdown.classList.remove('show');
+                }
+            });
+        });
+
+        // Attach click handler to all download buttons
+        function attachDownloadButtonListeners() {
+            const downloadButtons = document.querySelectorAll('.download-dropdown > .action-btn');
+            downloadButtons.forEach(btn => {
+                btn.removeEventListener('click', toggleExportDropdown);
+                btn.addEventListener('click', toggleExportDropdown);
+            });
+        }
 
         function updateStats() {
             document.getElementById('totalSummaries').textContent = summaries.length;
@@ -2734,19 +2769,17 @@
             const weekly = summaries.filter(s => new Date(s.timestamp) > oneWeekAgo).length;
             document.getElementById('weeklyIncrease').textContent = `+${weekly}`;
             document.getElementById('avgProcessing').textContent = `${(Math.random() * 1.5 + 1.5).toFixed(1)}s`;
-            document.getElementById('accuracyRate').textContent = `${(Math.random() * 5 + 94).toFixed(0)}%`;
             document.getElementById('languageCount').textContent = '50+';
             const credits = 4850 - summaries.length * 10;
             document.getElementById('apiCredits').textContent = credits.toLocaleString();
             document.getElementById('creditsProgress').style.width = `${(credits / 10000) * 100}%`;
         }
 
-        function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, function (m) { if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; return m; }); }
 
         function showNotification(msg, type) {
             const n = document.createElement('div');
             n.style.cssText = `position:fixed;bottom:20px;right:20px;background:${type === 'success' ? 'linear-gradient(135deg,#10B981,#34D399)' : type === 'error' ? 'linear-gradient(135deg,#EF4444,#F87171)' : 'linear-gradient(135deg,#6366F1,#8B5CF6)'};color:white;padding:12px 24px;border-radius:40px;z-index:9999;animation:slideInRight 0.3s ease;`;
-            n.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${msg}`;
+            n.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${escapeHtml(msg)}`;
             document.body.appendChild(n);
             setTimeout(() => n.remove(), 3000);
         }
@@ -2767,6 +2800,7 @@
             loadRecentSummariesList();
             updateStats();
             document.getElementById('languageCount').textContent = '50+';
+            attachDownloadButtonListeners();
         });
     </script>
 </body>

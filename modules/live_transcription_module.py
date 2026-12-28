@@ -6,16 +6,19 @@ import wave
 import io
 import base64
 import re
+import uuid
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import threading
-import queue
 import time
 
 import numpy as np
 from flask import session
 
 logger = logging.getLogger(__name__)
+
+ABANDONED_AFTER_SECONDS = 24 * 60 * 60
+
 
 class LiveTranscriptionModule:
     """
@@ -27,8 +30,7 @@ class LiveTranscriptionModule:
     def __init__(self):
         """Initialize live transcription module with multi-language support"""
         self.active_sessions = {}
-        self.audio_queue = queue.Queue()
-        self.transcription_cache = {}
+        self._save_lock = threading.Lock()
         
         # Language-specific character ranges (Unicode blocks)
         self.unicode_ranges = {
@@ -58,7 +60,7 @@ class LiveTranscriptionModule:
     def start_session(self, user_id: str, session_name: str = None) -> Dict:
         """Start a new live transcription session"""
         try:
-            session_id = f"live_{user_id}_{int(time.time())}"
+            session_id = f"live_{uuid.uuid4().hex}"
             
             session_data = {
                 'session_id': session_id,
@@ -68,10 +70,13 @@ class LiveTranscriptionModule:
                 'start_time': datetime.utcnow().isoformat(),
                 'transcript_segments': [],
                 'detected_languages': set(),
-                'audio_chunks': [],
-                'total_duration': 0
+                'total_duration': 0,
+                'last_activity': time.time(),
+                'live_session_id': None,  # database rows, once saved
+                'transcript_id': None
             }
             
+            self._forget_old_sessions()
             self.active_sessions[session_id] = session_data
             
             logger.info(f"Started live session: {session_id} for user {user_id}")
@@ -89,6 +94,17 @@ class LiveTranscriptionModule:
                 "error": str(e)
             }
 
+    def _forget_old_sessions(self):
+        """Free memory of sessions that were never ended; their text is in the database"""
+        for session_id, live_session in list(self.active_sessions.items()):
+            if time.time() - live_session['last_activity'] > ABANDONED_AFTER_SECONDS:
+                self.active_sessions.pop(session_id, None)
+
+    def is_owner(self, session_id: str, user_id) -> bool:
+        """Return True if the live session is active and belongs to the user"""
+        live_session = self.active_sessions.get(session_id)
+        return live_session is not None and str(live_session['user_id']) == str(user_id)
+
     def process_audio_chunk(self, session_id: str, audio_data: bytes, timestamp: str = None) -> Dict:
         """Process incoming audio chunk for transcription"""
         try:
@@ -97,15 +113,9 @@ class LiveTranscriptionModule:
             
             session = self.active_sessions[session_id]
             
-            # Store audio chunk (for later saving)
-            session['audio_chunks'].append({
-                'data': audio_data,
-                'timestamp': timestamp or datetime.utcnow().isoformat(),
-                'size': len(audio_data)
-            })
-            
-            # Update duration (rough estimate)
-            session['total_duration'] += len(audio_data) / 16000  # Assuming 16kHz sample rate
+            session['last_activity'] = time.time()
+            # 16 kHz mono, 2 bytes per sample
+            session['total_duration'] += len(audio_data) / 32000
             
             return {
                 "success": True,
@@ -140,6 +150,7 @@ class LiveTranscriptionModule:
             }
             
             session['transcript_segments'].append(segment)
+            session['last_activity'] = time.time()
             session['detected_languages'].add(language)
             
             logger.debug(f"Added segment: {text[:50]}... (lang: {language})")
@@ -241,110 +252,127 @@ class LiveTranscriptionModule:
             logger.error(f"Error getting full transcript: {str(e)}")
             return {"success": False, "error": str(e)}
 
-    def end_session(self, session_id: str) -> Dict:
-        """End a live transcription session and save data"""
-        try:
-            if session_id not in self.active_sessions:
-                return {"success": False, "error": "Session not found"}
-            
-            session = self.active_sessions[session_id]
-            session['status'] = 'completed'
-            session['end_time'] = datetime.utcnow().isoformat()
-            
-            # Get complete transcript
-            transcript_data = self.get_full_transcript(session_id)
-            
-            # Prepare final output
-            final_data = {
+    def end_session(self, session_id: str, db_session, audio_path: str = None) -> Dict:
+        """Save the finished session; it stays active if saving fails, so End can be retried"""
+        session = self.active_sessions.get(session_id)
+        if session is None:
+            return {"success": False, "error": "Session not found"}
+        
+        result = self.save_session(session_id, db_session, audio_path=audio_path, completed=True)
+        if not result["success"]:
+            return result
+        
+        self.active_sessions.pop(session_id, None)
+        logger.info(f"Ended session: {session_id}")
+        
+        languages = list(session['detected_languages'])
+        segments = result.pop('segments')
+        return {
+            **result,
+            "session_data": {
                 'session_id': session_id,
                 'session_name': session['session_name'],
                 'start_time': session['start_time'],
-                'end_time': session['end_time'],
+                'end_time': datetime.utcnow().isoformat(),
                 'duration': session['total_duration'],
-                'total_segments': len(session['transcript_segments']),
-                'detected_languages': list(session['detected_languages']),
-                'transcript': transcript_data['full_text'],
-                'segments': transcript_data['segments'],
-                'audio_chunks_count': len(session['audio_chunks'])
+                'total_segments': len(segments),
+                'detected_languages': languages,
+                'transcript': ' '.join(segment['text'] for segment in segments),
+                'segments': segments
             }
-            
-            # Cache for retrieval
-            self.transcription_cache[session_id] = final_data
-            
-            # Remove from active sessions after caching
-            del self.active_sessions[session_id]
-            
-            logger.info(f"Ended session: {session_id}")
-            
-            return {
-                "success": True,
-                "session_data": final_data
-            }
-            
-        except Exception as e:
-            logger.error(f"Error ending session: {str(e)}")
-            return {"success": False, "error": str(e)}
+        }
 
-    def save_session_to_db(self, session_id: str, user_id: int, db_session) -> Dict:
-        """Save session data to database"""
-        try:
-            if session_id not in self.transcription_cache:
-                return {"success": False, "error": "Session not found in cache"}
-            
-            session_data = self.transcription_cache[session_id]
-            
-            from models import LiveSession, Transcript
-            
-            # Create LiveSession record
-            live_session = LiveSession(
-                user_id=user_id,
-                session_name=session_data['session_name'],
-                status='completed',
-                duration=int(session_data['duration']),
-                word_count=len(session_data['transcript'].split()),
-                speaker_count=1,  # Can be enhanced with speaker diarization
-                detected_language=','.join(session_data['detected_languages']),
-                transcript_data=session_data['segments']
-            )
-            
-            db_session.add(live_session)
-            db_session.flush()
-            
-            # Create Transcript record
-            transcript = Transcript(
-                user_id=user_id,
-                filename=f"live_{session_id}.json",
-                title=session_data['session_name'],
-                duration=session_data['duration'],
-                word_count=len(session_data['transcript'].split()),
-                speaker_count=1,
-                transcript_data={
-                    'segments': session_data['segments'],
-                    'full_text': session_data['transcript'],
-                    'languages': session_data['detected_languages'],
+    def save_session(self, session_id: str, db_session, audio_path: str = None, completed: bool = False) -> Dict:
+        """
+        Write the session to the database. Called after every sentence, so nothing
+        said is lost if the tab closes or the app stops before the session is ended.
+        """
+        from models import LiveSession, Transcript
+        
+        session = self.active_sessions.get(session_id)
+        if session is None:
+            return {"success": False, "error": "Session not found"}
+        
+        with self._save_lock:
+            try:
+                segments = [
+                    {key: segment[key] for key in ('text', 'language', 'timestamp')}
+                    for segment in list(session['transcript_segments'])
+                ]
+                languages = list(session['detected_languages'])
+                full_text = ' '.join(segment['text'] for segment in segments).strip()
+                word_count = len(full_text.split())
+                duration = int(session['total_duration'])
+                primary_lang = languages[0] if len(languages) == 1 else 'multi'
+                
+                live_session = transcript = None
+                if session['live_session_id']:
+                    live_session = db_session.get(LiveSession, session['live_session_id'])
+                if session['transcript_id']:
+                    transcript = db_session.get(Transcript, session['transcript_id'])
+                
+                if live_session is None:
+                    live_session = LiveSession(
+                        user_id=int(session['user_id']),
+                        session_name=session['session_name'],
+                        status='active',
+                        speaker_count=1
+                    )
+                    db_session.add(live_session)
+                if transcript is None:
+                    transcript = Transcript(
+                        user_id=int(session['user_id']),
+                        filename=f"{session_id}.json",
+                        title=session['session_name'],
+                        speaker_count=1,
+                        file_size=0
+                    )
+                    db_session.add(transcript)
+                
+                live_session.duration = duration
+                live_session.word_count = word_count
+                live_session.detected_language = ','.join(languages)[:50] if languages else 'auto'
+                live_session.transcript_data = segments
+                
+                transcript.duration = float(duration)
+                transcript.word_count = word_count
+                transcript.transcript_data = {
+                    'segments': segments,
+                    'full_text': full_text,
+                    'languages': languages,
                     'metadata': {
-                        'language': 'multi',
-                        'language_name': 'Multi-language',
-                        'detected_languages': session_data['detected_languages'],
-                        'duration': session_data['duration']
+                        'language': primary_lang,
+                        'language_name': 'Multi-language' if primary_lang == 'multi' else primary_lang,
+                        'detected_languages': languages,
+                        'duration': duration,
+                        'source': 'live_transcription',
                     }
                 }
-            )
+                
+                if audio_path:
+                    live_session.audio_path = audio_path
+                    transcript.audio_path = audio_path
+                    transcript.filename = os.path.basename(audio_path)
+                    transcript.file_size = os.path.getsize(audio_path)
+                if completed:
+                    live_session.status = 'completed'
+                    live_session.ended_at = datetime.utcnow()
+                
+                db_session.commit()
+                session['live_session_id'] = live_session.id
+                session['transcript_id'] = transcript.id
+                
+                return {
+                    "success": True,
+                    "live_session_id": live_session.id,
+                    "transcript_id": transcript.id,
+                    "segments": segments
+                }
             
-            db_session.add(transcript)
-            db_session.commit()
-            
-            return {
-                "success": True,
-                "live_session_id": live_session.id,
-                "transcript_id": transcript.id,
-                "message": "Session saved successfully"
-            }
-            
-        except Exception as e:
-            logger.error(f"Error saving session to DB: {str(e)}")
-            db_session.rollback()
-            return {"success": False, "error": str(e)}
+            except Exception as e:
+                logger.error(f"Error saving session to DB: {str(e)}")
+                db_session.rollback()
+                return {"success": False, "error": str(e)}
 
     def get_session_history(self, user_id: int, db_session, limit: int = 50) -> Dict:
         """Get user's live transcription history from database"""
@@ -358,15 +386,33 @@ class LiveTranscriptionModule:
             ).limit(limit).all()
             
             history = []
-            for session in sessions:
+            for live in sessions:
+                segments = live.transcript_data or []
+                if isinstance(segments, dict):
+                    segments = segments.get('segments') or []
+                full_text = ' '.join((seg.get('text') or '') for seg in segments).strip()
+                mins = int(live.duration or 0) // 60
+                secs = int(live.duration or 0) % 60
+                langs = [
+                    lang.strip()
+                    for lang in (live.detected_language or '').split(',')
+                    if lang.strip()
+                ]
                 history.append({
-                    'id': session.id,
-                    'session_name': session.session_name,
-                    'duration': session.duration,
-                    'word_count': session.word_count,
-                    'detected_language': session.detected_language,
-                    'created_at': session.created_at.isoformat() if session.created_at else None,
-                    'transcript_preview': session.transcript_data[:3] if session.transcript_data else []
+                    'id': live.id,
+                    'session_name': live.session_name,
+                    'title': live.session_name,
+                    'duration': live.duration,
+                    'duration_display': f'{mins}:{secs:02d}',
+                    'word_count': live.word_count,
+                    'detected_language': live.detected_language,
+                    'languages': langs,
+                    'created_at': live.created_at.isoformat() if live.created_at else None,
+                    'transcript_segments': segments,
+                    'transcript': segments,
+                    'transcript_text': full_text,
+                    'transcript_preview': segments[:3] if segments else [],
+                    'audio_url': f'/api/audio/{live.id}' if live.audio_path else None,
                 })
             
             return {

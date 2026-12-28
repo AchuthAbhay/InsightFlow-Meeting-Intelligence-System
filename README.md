@@ -1,7 +1,30 @@
 # InsightFlow AI
 
-InsightFlow AI is a Flask-based dashboard for transcription, summarization, action-item extraction, sentiment analysis, translation, and transcript-aware AI chat.
+InsightFlow AI is a Flask-based meeting intelligence platform that turns uploaded audio, live speech, and YouTube content into reusable transcripts, then layers AI workflows on top for summarization, action items, sentiment analysis, translation, and transcript-aware chat.
 
+## Why This Project
+
+Teams often collect recordings and transcripts but struggle to turn them into useful outputs. InsightFlow AI is built to make that workflow practical:
+
+- transcribe meetings and recordings
+- capture live speech with real-time streaming
+- summarize long conversations into decision-ready notes
+- extract action items and track follow-up work
+- analyze sentiment and emotional tone
+- translate transcript content across multiple languages
+- ask questions over saved transcripts with retrieval-augmented AI chat
+
+## Feature Highlights
+
+- `Audio transcription`: upload files and generate structured transcript data
+- `Live transcription`: stream browser microphone audio to AssemblyAI through a server-side WebSocket bridge
+- `YouTube processing`: use YouTube captions when available, then fall back to audio extraction and transcription
+- `AI summarization`: generate executive, detailed, or bullet summaries
+- `Action item extraction`: convert discussion into trackable tasks
+- `Sentiment analysis`: inspect polarity, tone, and emotional signals
+- `Translation`: translate transcript text into supported languages
+- `AI chat over transcripts`: search and answer questions using transcript-aware retrieval
+- `Dashboard and history`: review transcripts, sessions, summaries, tasks, and analytics in one UI
 
 ## UI Preview
 
@@ -11,10 +34,13 @@ InsightFlow AI is a Flask-based dashboard for transcription, summarization, acti
 ### Dashboard
 ![InsightFlow AI Dashboard](docs/images/dashboard.jpeg)
 
-### Upload & Transcribe
-![Upload and Transcribe](docs/images/transcibe.jepeg)
+### Upload and Transcribe
+![Upload and Transcribe](docs/images/transcibe.jpeg)
 
-### AI Summarization & Translation
+### Live Translation
+![Live Translation](docs/images/live_translation.jpeg)
+
+### Summarization
 ![Summarization](docs/images/summarization.jpeg)
 
 ### AI Chat
@@ -26,51 +52,209 @@ InsightFlow AI is a Flask-based dashboard for transcription, summarization, acti
 ### Sentiment Analysis
 ![Sentiment Analysis](docs/images/sentiment.jpeg)
 
-### Calendar & Tasks
+### Calendar and Tasks
 ![Calendar Integration](docs/images/calendar.jpeg)
 
+## Core Stack
 
+### Backend
 
-## Core stack
+- `Flask`
+- `Flask-SQLAlchemy`
+- `Flask-Migrate`
+- `Flask-Login`
+- `Flask-Sock`
 
-- Flask
-- SQLAlchemy + Flask-Migrate
-- AssemblyAI / Groq
-- Qdrant for transcript retrieval
-- HTML / CSS / JavaScript dashboard templates
+### AI and Processing
 
-## Main app areas
+- `AssemblyAI` for file transcription
+- `AssemblyAI Universal Streaming` for live speech transcription
+- `Groq` for summarization, task extraction, and chat responses
+- `TextBlob` for sentiment scoring
+- `Qdrant` for transcript retrieval
+- `langchain-text-splitters` for chunking
 
-- `app.py` - routes and app wiring
-- `models.py` - database models
-- `config.py` - environment-driven configuration
-- `modules/` - transcription, summarization, sentiment, translation, YouTube, and live transcription logic
-- `services/` - RAG chat and Qdrant indexing/search
-- `templates/` - dashboard and module pages
-- `static/` - shared frontend assets
+### Media and Utilities
 
-## Environment
+- `yt-dlp` for YouTube/media extraction
+- `pydub` for audio handling
+- `gTTS` for text-to-speech
+- `websocket-client` for the AssemblyAI streaming bridge
 
-Create a `.env` with the API keys and runtime settings the app needs, including:
+### Frontend
 
-- `SECRET_KEY`
-- `ASSEMBLYAI_API_KEY`
-- `GROQ_API_KEY`
-- `QDRANT_URL`
-- `QDRANT_API_KEY`
-- `QDRANT_COLLECTION`
+- server-rendered HTML templates
+- shared CSS and JavaScript assets
+- dashboard-style UI across feature pages
 
-## Run locally
+## How It Works
 
-```bash
+1. A user signs up or logs in.
+2. They upload audio, start a live session, or submit a YouTube URL.
+3. Transcript data is stored in SQLite and, where relevant, on the local filesystem.
+4. Downstream AI modules reuse that transcript for summaries, tasks, sentiment, translation, and chat.
+5. Transcript chunks can also be indexed into Qdrant for retrieval-augmented answers.
+
+## Main Application Areas
+
+- `app.py`: main Flask app, routes, auth/session flow, and API orchestration
+- `models.py`: database models for users, transcripts, summaries, tasks, translations, live sessions, and more
+- `config.py`: environment-driven runtime configuration
+- `modules/`: transcription, live streaming, translation, YouTube, sentiment, summarization, and action-item logic
+- `services/`: chat retrieval and Qdrant indexing services
+- `templates/`: UI pages for each feature area
+- `static/`: shared frontend assets
+- `docs/`: project report and UI screenshots
+
+## Key Capabilities by Route
+
+### Pages
+
+- `/dashboard`
+- `/upload-transcribe`
+- `/live-transcription`
+- `/summarization`
+- `/ai-chat`
+- `/my-tasks`
+- `/sentiment-analysis`
+- `/translation`
+- `/analytics`
+- `/calendar`
+- `/profile`
+
+### APIs
+
+- `POST /api/transcribe`
+- `POST /api/live/start`
+- `WS /api/live/stream`
+- `POST /api/live/end`
+- `POST /api/summarize`
+- `POST /api/extract-action-items`
+- `POST /api/sentiment`
+- `POST /api/translate`
+- `POST /api/youtube/process`
+- `POST /api/chat/query`
+- `POST /api/chat/reindex`
+
+## Project Structure
+
+```text
+audiotoaction/
+|-- app.py
+|-- config.py
+|-- models.py
+|-- extensions.py
+|-- requirements.txt
+|-- modules/
+|   |-- transcription.py
+|   |-- assemblyai_streaming.py
+|   |-- live_transcription_module.py
+|   |-- summarizer_module.py
+|   |-- action_item_module.py
+|   |-- sentiment_module.py
+|   |-- translation_module.py
+|   |-- youtube_processor.py
+|   `-- youtube_transcript_api.py
+|-- services/
+|   |-- chat_service.py
+|   `-- rag_index_service.py
+|-- templates/
+|-- static/
+`-- docs/
+    |-- project_report.md
+    `-- images/
+```
+
+## Local Setup
+
+### 1. Create a virtual environment
+
+```powershell
 python -m venv .venv
 .venv\Scripts\activate
+```
+
+### 2. Install dependencies
+
+```powershell
 pip install -r requirements.txt
+```
+
+### 3. Create a `.env`
+
+Use a `.env` file in the project root with the variables your deployment needs.
+
+```env
+SECRET_KEY=change-this-in-production
+ASSEMBLYAI_API_KEY=
+ASSEMBLYAI_STREAMING_MODEL=u3-rt-pro
+ASSEMBLYAI_STREAMING_SAMPLE_RATE=16000
+GROQ_API_KEY=
+QDRANT_URL=
+QDRANT_API_KEY=
+QDRANT_COLLECTION=insightflow_transcripts
+QDRANT_VECTOR_SIZE=256
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_CHAT_MODEL=openai/gpt-oss-20b
+RAG_TOP_K=5
+RAG_CHUNK_WORDS=120
+RAG_CHUNK_OVERLAP=30
+```
+
+### 4. Start the app
+
+```powershell
 python app.py
 ```
 
-## Notes
+The app runs on `http://localhost:5000` by default.
 
-- The AI Chat page is available at `/ai-chat`.
-- Transcript indexing into Qdrant uses the `services/rag_index_service.py` pipeline.
-- Existing transcripts can be reindexed through `POST /api/chat/reindex`.
+## Environment Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `SECRET_KEY` | Flask session and app secret |
+| `ASSEMBLYAI_API_KEY` | Required for file transcription and live streaming |
+| `ASSEMBLYAI_STREAMING_MODEL` | AssemblyAI streaming model, default `u3-rt-pro` |
+| `ASSEMBLYAI_STREAMING_SAMPLE_RATE` | Browser audio sample rate for live streaming, default `16000` |
+| `GROQ_API_KEY` | Required for summarization, action extraction, and chat generation |
+| `QDRANT_URL` | Qdrant server URL |
+| `QDRANT_API_KEY` | Optional Qdrant API key |
+| `QDRANT_COLLECTION` | Transcript chunk collection name |
+| `QDRANT_VECTOR_SIZE` | Hash-vector size used for transcript indexing |
+| `GROQ_MODEL` | Model used for summaries, action items, and sentiment |
+| `GROQ_CHAT_MODEL` | Chat generation model used by transcript Q&A |
+| `RAG_TOP_K` | Number of retrieval results used in chat |
+| `RAG_CHUNK_WORDS` | Transcript chunk size for indexing |
+| `RAG_CHUNK_OVERLAP` | Overlap between transcript chunks |
+
+## Notes for Running Locally
+
+- `SQLite` is created under `instance/insightflow.db`
+- `uploads/` is created automatically for saved audio and transcript files
+- live transcription requires a valid AssemblyAI key and a streaming-capable plan
+- Qdrant-backed retrieval is optional; the chat service can fall back to local database retrieval when Qdrant is not configured
+- YouTube processing depends on external media/caption availability
+- some `yt-dlp` and `pydub` flows may work best with `ffmpeg` available on your system path
+
+## Current Architecture Notes
+
+- transcript data is the central object reused across the product
+- live transcription now includes a real server-side WebSocket bridge at `/api/live/stream`
+- YouTube processing prefers captions first, then falls back to audio transcription
+- Qdrant indexing uses a local hashing-based embedding approach rather than hosted embeddings
+- most feature outputs are persisted in the database instead of being transient only
+
+## Known Gaps
+
+- some frontend code still references endpoints that are not implemented on the backend, such as `/api/transcripts/list` and `/api/transcripts/<id>/export/txt`
+- `static/script.js` contains older route references that appear to be legacy code
+- `LiveSession.audio_path` exists, but saved live-session audio serving looks only partially wired in the current backend flow
+
+## Documentation
+
+- project report: [docs/project_report.md](docs/project_report.md)
+
+## License
+
+This project is licensed under the terms of the [LICENSE](LICENSE) file.

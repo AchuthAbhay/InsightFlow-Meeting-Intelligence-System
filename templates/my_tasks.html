@@ -1489,6 +1489,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // Sidebar Toggle
         const sidebar = document.getElementById('sidebar');
@@ -1552,7 +1553,7 @@
                     let options = '<option value="">Choose a transcript...</option>';
                     transcripts.forEach(t => {
                         const preview = t.text ? t.text.substring(0, 100) : '';
-                        options += `<option value="${t.id}" data-full-text="${escapeHtml(t.full_text || t.text || '')}" data-preview="${escapeHtml(preview)}">📝 ${escapeHtml(t.name)} - ${t.language_name} (${t.created_at_formatted || 'Unknown date'})</option>`;
+                        options += `<option value="${t.id}" data-full-text="${escapeHtml(t.full_text || t.text || '')}" data-preview="${escapeHtml(preview)}">📝 ${escapeHtml(t.name)} - ${escapeHtml(t.language_name)} (${t.created_at_formatted || 'Unknown date'})</option>`;
                     });
                     select.innerHTML = options;
                 }
@@ -1575,7 +1576,7 @@
             updateCharCount();
             
             const previewDiv = document.getElementById('transcriptPreview');
-            previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${selectedOption.text.substring(0, 50)}...`;
+            previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${escapeHtml(selectedOption.text.substring(0, 50))}...`;
             setTimeout(() => { previewDiv.innerHTML = ''; }, 3000);
         }
 
@@ -1730,7 +1731,7 @@
                 <div class="modal-content">
                     <div class="modal-header"><h3><i class="fas fa-edit"></i> Edit Task</h3><button class="close-modal" onclick="this.closest('.modal').remove()">&times;</button></div>
                     <div class="modal-field"><label>Task Description</label><textarea id="editTitle">${escapeHtml(task.title)}</textarea></div>
-                    <div class="modal-field"><label>Assignee</label><input type="text" id="editAssignee" value="${task.assignee || ''}"></div>
+                    <div class="modal-field"><label>Assignee</label><input type="text" id="editAssignee" value="${escapeHtml(task.assignee || '')}"></div>
                     <div class="modal-field"><label>Due Date</label><input type="date" id="editDeadline" value="${task.deadline ? task.deadline.split('T')[0] : ''}"></div>
                     <div class="modal-field"><label>Priority</label><select id="editPriority"><option value="high" ${task.priority === 'high' ? 'selected' : ''}>High</option><option value="medium" ${task.priority === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${task.priority === 'low' ? 'selected' : ''}>Low</option></select></div>
                     <div class="modal-actions"><button class="modal-btn primary" onclick="saveTaskEdit('${task.id}')">Save</button><button class="modal-btn secondary" onclick="this.closest('.modal').remove()">Cancel</button></div>
@@ -1842,14 +1843,14 @@
                 
                 return `
                 <div class="task-item ${task.status === 'completed' ? 'completed' : ''}">
-                    <div class="priority-indicator priority-${task.priority}"></div>
+                    <div class="priority-indicator priority-${escapeHtml(task.priority)}"></div>
                     <div class="task-header">
                         <span class="task-title">${escapeHtml(task.title)}</span>
-                        <span class="assignee-badge"><i class="fas fa-user"></i> ${task.assignee || 'Unassigned'}</span>
+                        <span class="assignee-badge"><i class="fas fa-user"></i> ${escapeHtml(task.assignee || 'Unassigned')}</span>
                     </div>
                     <div class="task-meta">
                         <span class="meta-item"><i class="fas fa-calendar"></i> <span class="${isOverdue ? 'deadline' : ''}">${deadlineDisplay}${isOverdue ? ' ⚠️ Overdue' : ''}</span></span>
-                        <span class="meta-item"><i class="fas fa-flag"></i> <span style="color: ${task.priority === 'high' ? 'var(--accent-danger)' : task.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'}">${task.priority.toUpperCase()}</span></span>
+                        <span class="meta-item"><i class="fas fa-flag"></i> <span style="color: ${task.priority === 'high' ? 'var(--accent-danger)' : task.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'}">${escapeHtml(task.priority.toUpperCase())}</span></span>
                     </div>
                     <div class="task-actions">
                         <button class="task-btn" onclick="toggleTask(${task.id})" title="${task.status === 'completed' ? 'Undo' : 'Complete'}"><i class="fas ${task.status === 'completed' ? 'fa-undo' : 'fa-check'}"></i></button>
@@ -1894,7 +1895,7 @@
                 <div class="modal-content" style="max-width: 700px;">
                     <div class="modal-header"><h3><i class="fas fa-tasks"></i> All Tasks (${tasks.length})</h3><button class="close-modal" onclick="this.closest('.modal').remove()">&times;</button></div>
                     <div class="stats-grid" style="margin-bottom: 20px;"><div class="stat-block"><div class="value">${tasks.length}</div><div class="label">Total</div></div><div class="stat-block"><div class="value">${tasks.filter(t => t.status !== 'completed').length}</div><div class="label">Pending</div></div><div class="stat-block"><div class="value">${tasks.filter(t => t.status === 'completed').length}</div><div class="label">Completed</div></div></div>
-                    <div style="max-height: 400px; overflow-y: auto;">${tasks.map(task => `<div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--bg-elevated); border-radius: 12px; margin-bottom: 8px;"><div style="width: 4px; height: 40px; background: ${task.priority === 'high' ? 'var(--accent-danger)' : task.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'}; border-radius: 2px;"></div><div style="flex: 1;"><div style="font-weight: 600;">${escapeHtml(task.title)}</div><div style="font-size: 11px; color: var(--text-muted);">${task.assignee || 'Unassigned'} • ${task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline'}</div></div><span style="padding: 4px 12px; background: var(--bg-dark); border-radius: 20px; font-size: 11px;">${task.status === 'completed' ? 'Done' : 'Pending'}</span></div>`).join('')}</div>
+                    <div style="max-height: 400px; overflow-y: auto;">${tasks.map(task => `<div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--bg-elevated); border-radius: 12px; margin-bottom: 8px;"><div style="width: 4px; height: 40px; background: ${task.priority === 'high' ? 'var(--accent-danger)' : task.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'}; border-radius: 2px;"></div><div style="flex: 1;"><div style="font-weight: 600;">${escapeHtml(task.title)}</div><div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(task.assignee || 'Unassigned')} • ${task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline'}</div></div><span style="padding: 4px 12px; background: var(--bg-dark); border-radius: 20px; font-size: 11px;">${task.status === 'completed' ? 'Done' : 'Pending'}</span></div>`).join('')}</div>
                     <div style="margin-top: 20px;"><button class="modal-btn secondary" onclick="this.closest('.modal').remove()" style="width: 100%;">Close</button></div>
                 </div>`;
             document.body.appendChild(modal);
@@ -1932,12 +1933,11 @@
             }
         }
 
-        function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, function(m) { if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; return m; }); }
 
         function showNotification(msg, type) {
             const n = document.createElement('div');
             n.style.cssText = `position:fixed;bottom:20px;right:20px;background:${type === 'success' ? 'linear-gradient(135deg,#10B981,#34D399)' : type === 'error' ? 'linear-gradient(135deg,#EF4444,#F87171)' : 'linear-gradient(135deg,#6366F1,#8B5CF6)'};color:white;padding:12px 24px;border-radius:40px;z-index:10001;animation:slideInRight 0.3s ease;`;
-            n.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${msg}`;
+            n.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${escapeHtml(msg)}`;
             document.body.appendChild(n);
             setTimeout(() => n.remove(), 3000);
         }
@@ -1950,7 +1950,7 @@
             } catch (error) { document.getElementById('userName').textContent = 'User'; }
         }
 
-        document.getElementById('logoutBtn').addEventListener('click', () => { localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
+        document.getElementById('logoutBtn').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
 
         // Initialize
         document.addEventListener('DOMContentLoaded', async () => {

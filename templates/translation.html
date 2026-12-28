@@ -1553,8 +1553,8 @@
                             <div class="upload-area" id="fileUploadArea">
                                 <i class="fas fa-cloud-upload-alt"></i>
                                 <h4>Upload File</h4>
-                                <p>Supports .txt, .doc, .docx, .pdf (max 10MB)</p>
-                                <input type="file" id="fileInput" accept=".txt,.doc,.docx,.pdf" hidden>
+                                <p>Supports .txt, .docx, .pdf (max 10MB)</p>
+                                <input type="file" id="fileInput" accept=".txt,.docx,.pdf" hidden>
                             </div>
                             <div class="file-info" id="fileInfo" style="display: none;"></div>
                         </div>
@@ -1722,6 +1722,8 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='read_document.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -1918,7 +1920,7 @@
                 transcriptsList.forEach(t => {
                     const displayName = t.title && t.title.length > 40 ? t.title.substring(0, 40) + '...' : (t.title || 'Untitled');
                     const date = t.created_at ? formatDate(t.created_at) : 'Unknown date';
-                    options += `<option value="${t.id}">📝 ${displayName} - ${t.language_name || 'English'} (${date})</option>`;
+                    options += `<option value="${t.id}">📝 ${escapeHtml(displayName)} - ${escapeHtml(t.language_name || 'English')} (${date})</option>`;
                 });
             } else {
                 options += '<option value="" disabled>No transcripts available</option>';
@@ -1951,7 +1953,7 @@
                     }
                     
                     if (text) {
-                        transcriptPreview.innerHTML = `<p>${text.substring(0, 500)}${text.length > 500 ? '...' : ''}</p>`;
+                        transcriptPreview.innerHTML = `<p>${escapeHtml(text.substring(0, 500))}${text.length > 500 ? '...' : ''}</p>`;
                         document.getElementById('sourceText').value = text;
                         updateCharCount();
                         showNotification(`Loaded transcript: ${currentTranscriptData.title}`, 'success');
@@ -2034,12 +2036,12 @@
             }
         });
 
-        function handleFileSelection(file) {
+        async function handleFileSelection(file) {
             const validTypes = ['text/plain', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/pdf'];
             const maxSize = 10 * 1024 * 1024;
 
             if (!validTypes.includes(file.type) && !file.name.match(/\.(txt|doc|docx|pdf)$/i)) {
-                showNotification('Please upload a valid document file (TXT, DOC, DOCX, PDF)', 'error');
+                showNotification('Please upload a valid document file (TXT, DOCX, PDF)', 'error');
                 return;
             }
 
@@ -2050,15 +2052,21 @@
 
             selectedFile = file;
             fileInfo.style.display = 'flex';
-            fileInfo.innerHTML = `<i class="fas fa-check-circle"></i><span>${file.name} (${(file.size / 1024).toFixed(2)} KB)</span>`;
+            fileInfo.innerHTML = `<i class="fas fa-check-circle"></i><span>${escapeHtml(file.name)} (${(file.size / 1024).toFixed(2)} KB)</span>`;
 
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                sourceTextEl.value = e.target.result;
+            showNotification('Reading file...', 'info');
+            try {
+                const { text, warning } = await readDocumentText(file);
+                if (selectedFile !== file) return; // another file was picked meanwhile
+                sourceTextEl.value = text;
                 updateCharCount();
-                showNotification('File loaded successfully!', 'success');
-            };
-            reader.readAsText(file);
+                showNotification(warning || 'File loaded successfully!', warning ? 'info' : 'success');
+            } catch (error) {
+                if (selectedFile !== file) return;
+                selectedFile = null;
+                fileInfo.style.display = 'none';
+                showNotification(error.message, 'error');
+            }
         }
 
         function swapLanguages() {
@@ -2201,8 +2209,8 @@
                         <span class="flag-icon">${item.targetFlag}</span>
                     </div>
                     <div class="recent-content" onclick="viewTranslation('${item.id}')">
-                        <div class="recent-title">${item.title}</div>
-                        <div class="recent-source">${item.source}</div>
+                        <div class="recent-title">${escapeHtml(item.title)}</div>
+                        <div class="recent-source">${escapeHtml(item.source)}</div>
                     </div>
                     <div class="recent-actions">
                         <button class="recent-action-btn" onclick="viewTranslation('${item.id}')" title="View"><i class="fas fa-eye"></i></button>
@@ -2256,7 +2264,7 @@
                     </div>
                     <div class="modal-field">
                         <label>New Name</label>
-                        <input type="text" id="newName" value="${item.title}" placeholder="Enter new name...">
+                        <input type="text" id="newName" value="${escapeHtml(item.title)}" placeholder="Enter new name...">
                     </div>
                     <div class="modal-actions">
                         <button class="modal-btn primary" onclick="saveNewName('${id}')">Save</button>
@@ -2322,8 +2330,8 @@
                     <head><title>Translation</title><style>body{font-family:Arial;padding:30px;max-width:800px;margin:0 auto;}h1{color:#6366F1;}.content{background:#f5f5f5;padding:15px;border-radius:5px;}</style></head>
                     <body>
                         <h1>Translation</h1>
-                        <div class="content"><strong>Original:</strong><br>${source.replace(/\n/g,'<br>')}</div>
-                        <div class="content"><strong>Translated:</strong><br>${text.replace(/\n/g,'<br>')}</div>
+                        <div class="content"><strong>Original:</strong><br>${escapeHtml(source).replace(/\n/g,'<br>')}</div>
+                        <div class="content"><strong>Translated:</strong><br>${escapeHtml(text).replace(/\n/g,'<br>')}</div>
                         <p>Generated by InsightFlow AI on ${new Date().toLocaleString()}</p>
                     </body>
                     </html>
@@ -2343,8 +2351,8 @@
                     <head><title>Translation</title><style>body{font-family:'Calibri';padding:30px;}</style></head>
                     <body>
                         <h1>Translation</h1>
-                        <p><strong>Original:</strong><br>${source.replace(/\n/g,'<br>')}</p>
-                        <p><strong>Translated:</strong><br>${text.replace(/\n/g,'<br>')}</p>
+                        <p><strong>Original:</strong><br>${escapeHtml(source).replace(/\n/g,'<br>')}</p>
+                        <p><strong>Translated:</strong><br>${escapeHtml(text).replace(/\n/g,'<br>')}</p>
                         <p>Generated by InsightFlow AI on ${new Date().toLocaleString()}</p>
                     </body>
                     </html>
@@ -2369,7 +2377,7 @@
                 font-weight: 500; display: flex; align-items: center; gap: 10px;
                 animation: slideInRight 0.3s ease; font-size: 13px;
             `;
-            notification.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${message}`;
+            notification.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i> ${escapeHtml(message)}`;
             document.body.appendChild(notification);
             setTimeout(() => notification.remove(), 3000);
         }
@@ -2382,7 +2390,8 @@
             } catch (error) { document.getElementById('userName').textContent = 'User'; }
         }
 
-        document.getElementById('logoutBtn').addEventListener('click', () => {
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await fetch('/api/logout', { method: 'POST' });
             localStorage.removeItem('isLoggedIn');
             window.location.href = '/';
         });

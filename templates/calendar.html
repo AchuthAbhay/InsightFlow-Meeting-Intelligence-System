@@ -1220,6 +1220,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // Sidebar Toggle
         const sidebar = document.getElementById('sidebar');
@@ -1483,7 +1484,7 @@
             return `
                 <div class="event-item" onclick="viewEvent('${event.id}')">
                     <div class="event-time">
-                        <i class="fas fa-clock"></i> ${event.time || 'All day'}
+                        <i class="fas fa-clock"></i> ${escapeHtml(event.time || 'All day')}
                         ${event.reminder ? '<i class="fas fa-bell" style="color: var(--accent-primary);"></i>' : ''}
                     </div>
                     <div class="event-title">
@@ -1651,12 +1652,11 @@
             }
         }
 
-        function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : m === '<' ? '&lt;' : '&gt;'); }
         
         function showNotification(msg, type) {
             const n = document.createElement('div');
             n.style.cssText = `position:fixed;bottom:20px;right:20px;background:${type==='success'?'linear-gradient(135deg,#10B981,#34D399)':type==='error'?'linear-gradient(135deg,#EF4444,#F87171)':'linear-gradient(135deg,#6366F1,#8B5CF6)'};color:white;padding:12px 24px;border-radius:40px;z-index:10001;animation:slideInRight 0.3s ease;`;
-            n.innerHTML = `<i class="fas ${type==='success'?'fa-check-circle':type==='error'?'fa-exclamation-circle':'fa-info-circle'}"></i> ${msg}`;
+            n.innerHTML = `<i class="fas ${type==='success'?'fa-check-circle':type==='error'?'fa-exclamation-circle':'fa-info-circle'}"></i> ${escapeHtml(msg)}`;
             document.body.appendChild(n);
             setTimeout(() => n.remove(), 3000);
         }
@@ -1669,7 +1669,7 @@
             } catch (error) { document.getElementById('userName').textContent = 'User'; }
         }
 
-        document.getElementById('logoutBtn').addEventListener('click', () => { localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
+        document.getElementById('logoutBtn').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); localStorage.removeItem('isLoggedIn'); window.location.href = '/'; });
         
         // Initialize
         document.addEventListener('DOMContentLoaded', async () => {

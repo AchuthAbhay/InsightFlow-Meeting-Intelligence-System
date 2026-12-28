@@ -722,8 +722,8 @@
             
             <div class="user-profile-mini">
                 <i class="fas fa-user-circle"></i>
-                <span id="sidebarUserName">Loading...</span>
-                <small>AI Analyst</small>
+                <span id="userName">Loading...</span>
+                <small id="userRole"></small>
             </div>
             
             <ul class="nav-menu">
@@ -850,12 +850,12 @@
                     
                     <div class="profile-info">
                         <div class="profile-name" id="profileName">Loading...</div>
-                        <div class="profile-email" id="profileEmail">loading@example.com</div>
+                        <div class="profile-email" id="profileEmail"></div>
                         
                         <div class="profile-stats">
                             <div class="stat-item">
-                                <div class="stat-value" id="statProjects">0</div>
-                                <div class="stat-label">Projects</div>
+                                <div class="stat-value" id="statTranscripts">0</div>
+                                <div class="stat-label">Transcripts</div>
                             </div>
                             <div class="stat-item">
                                 <div class="stat-value" id="statHours">0</div>
@@ -938,7 +938,7 @@
                                         <span>Email Notifications</span>
                                         <small>Receive updates via email</small>
                                     </div>
-                                    <div class="toggle-switch active" onclick="toggleSetting('emailNotif', this)">
+                                    <div class="toggle-switch" id="emailToggle" onclick="toggleSetting('email_notifications', this)">
                                         <div class="toggle-slider"></div>
                                     </div>
                                 </div>
@@ -948,7 +948,7 @@
                                         <span>Desktop Alerts</span>
                                         <small>Show system notifications</small>
                                     </div>
-                                    <div class="toggle-switch active" onclick="toggleSetting('desktopNotif', this)">
+                                    <div class="toggle-switch" id="desktopToggle" onclick="toggleSetting('desktop_notifications', this)">
                                         <div class="toggle-slider"></div>
                                     </div>
                                 </div>
@@ -966,6 +966,8 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='user_header.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -1009,146 +1011,109 @@
         });
 
         // ========== PROFILE FUNCTIONALITY ==========
-        
-   
+        let profile = null;
+        let stats = null;
 
-        // Get logged in user email
-        const userEmail = localStorage.getItem('userEmail') || 'admin@insightflow.com';
-        
-        // Load profile data
-        let profileData = JSON.parse(localStorage.getItem('profileData')) || {
-            fullName: userEmail.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-            email: userEmail,
-            jobTitle: 'AI Analyst',
-            department: 'Data Science',
-            emailNotif: true,
-            desktopNotif: true,
-            stats: {
-                projects: 0,
-                hours: 0,
-                tasks: 0
-            }
-        };
-
-        // Load data from other modules to calculate stats
-        function loadStats() {
-            try {
-                // Count transcripts as projects
-                const transcripts = JSON.parse(localStorage.getItem('transcripts')) || [];
-                profileData.stats.projects = transcripts.length;
-                
-                // Calculate total hours from transcripts (rough estimate)
-                let totalWords = 0;
-                transcripts.forEach(t => {
-                    if (t.segments) {
-                        t.segments.forEach(s => {
-                            totalWords += s.text?.split(' ').length || 0;
-                        });
-                    }
-                });
-                profileData.stats.hours = Math.round(totalWords / 9000 * 10) / 10;
-                
-                // Count tasks
-                const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
-                profileData.stats.tasks = tasks.length;
-                
-            } catch (e) {
-                console.error('Error loading stats:', e);
-            }
+        // Call the server; throws an error with a readable message on failure
+        async function callApi(url, method = 'GET', body = null) {
+            const response = await fetch(url, {
+                method,
+                headers: body ? { 'Content-Type': 'application/json' } : {},
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!data.success) throw new Error(data.error || `server error ${response.status}`);
+            return data;
         }
 
-        // Load stats
-        loadStats();
+        // Load profile, settings and totals
+        async function loadProfile() {
+            try {
+                const [account, dashboard] = await Promise.all([
+                    callApi('/api/user/profile'),
+                    callApi('/api/dashboard/data')
+                ]);
+                profile = account.user;
+                stats = {
+                    transcripts: dashboard.stats.transcripts,
+                    hours: dashboard.stats.total_hours,
+                    tasks: dashboard.stats.tasks
+                };
+                document.getElementById('emailToggle').classList.toggle('active', account.settings.email_notifications);
+                document.getElementById('desktopToggle').classList.toggle('active', account.settings.desktop_notifications);
+                displayProfile();
+            } catch (error) {
+                showNotification(`Could not load profile: ${error.message}`, 'error');
+            }
+        }
 
         // Display profile data
         function displayProfile() {
-            document.getElementById('profileName').textContent = profileData.fullName;
-            document.getElementById('profileEmail').textContent = profileData.email;
-            document.getElementById('sidebarUserName').textContent = profileData.fullName;
+            document.getElementById('profileName').textContent = profile.full_name || profile.username;
+            document.getElementById('profileEmail').textContent = profile.email;
             
-            document.getElementById('fullName').value = profileData.fullName;
-            document.getElementById('emailAddress').value = profileData.email;
-            document.getElementById('jobTitle').value = profileData.jobTitle || '';
-            document.getElementById('department').value = profileData.department || '';
+            document.getElementById('fullName').value = profile.full_name || '';
+            document.getElementById('emailAddress').value = profile.email;
+            document.getElementById('jobTitle').value = profile.job_title || '';
+            document.getElementById('department').value = profile.department || '';
             
-            document.getElementById('statProjects').textContent = profileData.stats.projects;
-            document.getElementById('statHours').textContent = profileData.stats.hours;
-            document.getElementById('statTasks').textContent = profileData.stats.tasks;
-            
-            // Update header avatar
-            const avatarName = profileData.fullName.split(' ')[0] || 'User';
-            document.getElementById('headerProfileImg').src = `https://ui-avatars.com/api/?name=${avatarName}&background=6366F1&color=fff`;
-            
-            // Set toggle states
-            document.querySelectorAll('.toggle-switch').forEach(toggle => {
-                toggle.classList.remove('active');
-            });
-            
-            if (profileData.emailNotif) document.querySelectorAll('.toggle-switch')[0].classList.add('active');
-            if (profileData.desktopNotif) document.querySelectorAll('.toggle-switch')[1].classList.add('active');
-            
-            // Update notification badge
-            updateNotificationBadge();
-        }
-
-        // Update notification badge
-        function updateNotificationBadge() {
-            try {
-                const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
-                const pendingTasks = tasks.filter(t => !t.completed).length;
-                document.getElementById('notificationBadge').textContent = pendingTasks || '0';
-            } catch (e) {
-                document.getElementById('notificationBadge').textContent = '0';
-            }
+            document.getElementById('statTranscripts').textContent = stats.transcripts;
+            document.getElementById('statHours').textContent = stats.hours;
+            document.getElementById('statTasks').textContent = stats.tasks;
         }
 
         // Toggle settings
-        function toggleSetting(setting, element) {
-            element.classList.toggle('active');
-            const isActive = element.classList.contains('active');
+        async function toggleSetting(setting, element) {
+            const isActive = !element.classList.contains('active');
             
-            switch(setting) {
-                case 'emailNotif':
-                    profileData.emailNotif = isActive;
-                    break;
-                case 'desktopNotif':
-                    profileData.desktopNotif = isActive;
-                    if (isActive && Notification.permission !== 'granted') {
-                        Notification.requestPermission();
-                    }
-                    break;
+            try {
+                await callApi('/api/user/settings', 'PUT', { [setting]: isActive });
+            } catch (error) {
+                showNotification(`Could not save setting: ${error.message}`, 'error');
+                return;
             }
             
-            localStorage.setItem('profileData', JSON.stringify(profileData));
-            showNotification(`${setting} updated`, 'success');
+            element.classList.toggle('active', isActive);
+            if (setting === 'desktop_notifications' && isActive && Notification.permission !== 'granted') {
+                Notification.requestPermission();
+            }
+            showNotification('Setting saved', 'success');
         }
 
         // Save profile
-        function saveProfile() {
-            profileData.fullName = document.getElementById('fullName').value;
-            profileData.email = document.getElementById('emailAddress').value;
-            profileData.jobTitle = document.getElementById('jobTitle').value;
-            profileData.department = document.getElementById('department').value;
+        async function saveProfile() {
+            if (!profile) return;
             
-            localStorage.setItem('profileData', JSON.stringify(profileData));
-            localStorage.setItem('userEmail', profileData.email);
+            const value = (id) => document.getElementById(id).value.trim();
+            const changes = {
+                full_name: value('fullName'),
+                email: value('emailAddress'),
+                job_title: value('jobTitle'),
+                department: value('department')
+            };
+            if (!changes.full_name || !changes.email) {
+                showNotification('Name and email are required', 'error');
+                return;
+            }
             
-            // Update display
-            document.getElementById('profileName').textContent = profileData.fullName;
-            document.getElementById('profileEmail').textContent = profileData.email;
-            document.getElementById('sidebarUserName').textContent = profileData.fullName;
+            try {
+                profile = (await callApi('/api/user/profile', 'PUT', changes)).user;
+            } catch (error) {
+                showNotification(`Profile not saved: ${error.message}`, 'error');
+                return;
+            }
             
-            // Update avatar
-            const avatarName = profileData.fullName.split(' ')[0] || 'User';
-            document.getElementById('headerProfileImg').src = `https://ui-avatars.com/api/?name=${avatarName}&background=6366F1&color=fff`;
-            
+            displayProfile();
+            loadUserHeader();
             showNotification('Profile saved successfully!', 'success');
         }
 
         // Export profile
         function exportProfile() {
+            if (!profile) return;
             const exportData = {
-                profile: profileData,
+                profile,
+                stats,
                 exportDate: new Date().toISOString()
             };
             
@@ -1165,7 +1130,9 @@
 
         // Share profile
         function shareProfile() {
-            const shareText = `${profileData.fullName} - ${profileData.jobTitle} at InsightFlow AI`;
+            if (!profile) return;
+            const shareText = [profile.full_name || profile.username, profile.job_title, profile.department]
+                .filter(Boolean).join(' - ');
             
             if (navigator.share) {
                 navigator.share({
@@ -1192,7 +1159,7 @@
                 position: fixed;
                 top: 20px;
                 right: 20px;
-                background: ${type === 'success' ? 'linear-gradient(135deg, #10B981, #34D399)' : 'linear-gradient(135deg, #6366F1, #8B5CF6)'};
+                background: ${type === 'success' ? 'linear-gradient(135deg, #10B981, #34D399)' : type === 'error' ? 'linear-gradient(135deg, #EF4444, #F87171)' : 'linear-gradient(135deg, #6366F1, #8B5CF6)'};
                 color: white;
                 padding: 12px 24px;
                 border-radius: 50px;
@@ -1206,8 +1173,8 @@
             `;
             
             notification.innerHTML = `
-                <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i>
-                <span>${message}</span>
+                <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i>
+                <span>${escapeHtml(message)}</span>
             `;
             
             document.body.appendChild(notification);
@@ -1246,14 +1213,15 @@
         document.head.appendChild(style);
 
         // Logout
-        document.getElementById('logoutBtn').addEventListener('click', () => {
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await fetch('/api/logout', { method: 'POST' });
             localStorage.removeItem('isLoggedIn');
             localStorage.removeItem('userEmail');
             window.location.href = '/';
         });
 
         // Initialize
-        displayProfile();
+        loadProfile();
 
         // Make functions global
         window.toggleSetting = toggleSetting;

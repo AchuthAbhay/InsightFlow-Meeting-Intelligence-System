@@ -669,9 +669,6 @@
             transition: width 0.3s ease;
         }
 
-        .sentiment-positive { background: var(--accent-success); }
-        .sentiment-neutral { background: var(--accent-warning); }
-        .sentiment-negative { background: var(--accent-danger); }
 
         .sentiment-percent {
             width: 50px;
@@ -1222,7 +1219,7 @@
                 <!-- Activity Chart -->
                 <div class="chart-card">
                     <div class="chart-header">
-                        <h3><i class="fas fa-chart-bar"></i> Weekly Activity</h3>
+                        <h3 title="Transcripts, summaries and tasks created each day"><i class="fas fa-chart-bar"></i> Weekly Activity</h3>
                         <span class="chart-period">Last 7 days</span>
                     </div>
                     <div class="activity-bars" id="activityBars">
@@ -1327,6 +1324,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
 const sidebar = document.getElementById('sidebar');
@@ -1422,10 +1420,10 @@ async function loadDashboardData() {
             updateQuickStats(data.stats);
             
             // Generate activity chart
-            generateActivityChart();
+            generateActivityChart(data.activity);
             
             // Generate sentiment chart
-            generateSentimentChart();
+            generateSentimentChart(data.sentiment);
         }
     } catch (error) {
         console.error('Failed to load dashboard data:', error);
@@ -1452,7 +1450,7 @@ function updateRecentTranscripts(transcripts) {
                 <i class="fas fa-file-audio"></i>
             </div>
             <div class="recent-details">
-                <div class="recent-title">${t.title || t.filename}</div>
+                <div class="recent-title">${escapeHtml(t.title || t.filename)}</div>
                 <div class="recent-meta">
                     <span><i class="fas fa-clock"></i> ${formatDuration(t.duration)}</span>
                     <span><i class="fas fa-user-friends"></i> ${t.speaker_count || 0} speakers</span>
@@ -1483,10 +1481,10 @@ function updateRecentLiveSessions(sessions) {
                 <i class="fas fa-microphone-alt"></i>
             </div>
             <div class="recent-details">
-                <div class="recent-title">${s.session_name}</div>
+                <div class="recent-title">${escapeHtml(s.session_name)}</div>
                 <div class="recent-meta">
                     <span><i class="fas fa-clock"></i> ${formatDuration(s.duration)}</span>
-                    <span><i class="fas fa-language"></i> ${s.detected_language || 'auto'}</span>
+                    <span><i class="fas fa-language"></i> ${escapeHtml(s.detected_language || 'auto')}</span>
                     <span><i class="fas fa-calendar"></i> ${formatDate(s.created_at)}</span>
                 </div>
             </div>
@@ -1514,11 +1512,11 @@ function updateRecentTasks(tasks) {
                 <i class="fas fa-tasks"></i>
             </div>
             <div class="recent-details">
-                <div class="recent-title">${t.title}</div>
+                <div class="recent-title">${escapeHtml(t.title)}</div>
                 <div class="recent-meta">
-                    <span><i class="fas fa-user"></i> ${t.assignee || 'Unassigned'}</span>
-                    <span class="priority-${t.priority}"><i class="fas fa-flag"></i> ${t.priority}</span>
-                    <span class="status-badge ${t.status}">${t.status}</span>
+                    <span><i class="fas fa-user"></i> ${escapeHtml(t.assignee || 'Unassigned')}</span>
+                    <span class="priority-${escapeHtml(t.priority)}"><i class="fas fa-flag"></i> ${escapeHtml(t.priority)}</span>
+                    <span class="status-badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
                 </div>
             </div>
         </div>
@@ -1558,23 +1556,26 @@ function updateQuickStats(stats) {
 }
 
 // ========== GENERATE ACTIVITY CHART ==========
-function generateActivityChart() {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const today = new Date().getDay();
-    const reorderedDays = [...days.slice(today - 1), ...days.slice(0, today - 1)];
+function generateActivityChart(createdTimes) {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+        const date = new Date();
+        date.setDate(date.getDate() - i);
+        days.push({
+            label: date.toLocaleDateString('en-US', { weekday: 'short' }),
+            count: createdTimes.filter(time => new Date(time).toDateString() === date.toDateString()).length
+        });
+    }
+    const maxActivity = Math.max(1, ...days.map(day => day.count));
     
-    // Generate random activity data (in production, this would come from backend)
-    const activities = reorderedDays.map(() => Math.floor(Math.random() * 8) + 2);
-    const maxActivity = Math.max(...activities);
-    
-    const barsHtml = reorderedDays.map((day, index) => {
-        const height = (activities[index] / maxActivity) * 150;
+    const barsHtml = days.map(({ label, count }) => {
+        const height = (count / maxActivity) * 150;
         return `
             <div class="bar-item">
                 <div class="bar" style="height: ${height}px;">
-                    <span class="bar-value">${activities[index]}</span>
+                    <span class="bar-value">${count}</span>
                 </div>
-                <span class="bar-label">${day}</span>
+                <span class="bar-label">${label}</span>
             </div>
         `;
     }).join('');
@@ -1583,13 +1584,24 @@ function generateActivityChart() {
 }
 
 // ========== GENERATE SENTIMENT CHART ==========
-function generateSentimentChart() {
-    // In production, this would come from backend sentiment analysis
+function generateSentimentChart(counts) {
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    if (total === 0) {
+        document.getElementById('sentimentChart').innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-smile"></i>
+                <p>No sentiment analyses yet</p>
+            </div>
+        `;
+        return;
+    }
+    
     const sentiments = [
-        { label: 'Positive', percent: 65, color: 'positive' },
-        { label: 'Neutral', percent: 25, color: 'neutral' },
-        { label: 'Negative', percent: 10, color: 'negative' }
-    ];
+        { label: 'Positive', color: 'success' },
+        { label: 'Neutral', color: 'warning' },
+        { label: 'Negative', color: 'danger' },
+        { label: 'Mixed', color: 'secondary' }
+    ].map(s => ({ ...s, percent: Math.round((counts[s.label] || 0) / total * 100) }));
     
     const chartHtml = sentiments.map(s => `
         <div class="sentiment-item">
@@ -1598,7 +1610,7 @@ function generateSentimentChart() {
                 ${s.label}
             </div>
             <div class="sentiment-bar-bg">
-                <div class="sentiment-bar-fill sentiment-${s.color}" style="width: ${s.percent}%;"></div>
+                <div class="sentiment-bar-fill" style="width: ${s.percent}%; background: var(--accent-${s.color});"></div>
             </div>
             <div class="sentiment-percent">${s.percent}%</div>
         </div>
@@ -1618,8 +1630,8 @@ function formatDuration(seconds) {
 function formatDate(dateString) {
     const date = new Date(dateString);
     const now = new Date();
-    const diffTime = Math.abs(now - date);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((midnight(now) - midnight(date)) / (1000 * 60 * 60 * 24));
     
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
