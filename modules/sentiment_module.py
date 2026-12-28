@@ -13,7 +13,8 @@ except Exception:  # pragma: no cover - optional dependency path
     Groq = None
 
 from config import Config
-from modules.groq_options import completion_options
+from modules.groq_options import LONG_TEXT_RETRIES, completion_options
+from modules.text_chunks import split_for_model
 
 logger = logging.getLogger(__name__)
 load_dotenv()
@@ -109,7 +110,7 @@ class SentimentModule:
         api_key = os.getenv("GROQ_API_KEY")
         if api_key and Groq is not None:
             try:
-                self.client = Groq(api_key=api_key)
+                self.client = Groq(api_key=api_key, max_retries=LONG_TEXT_RETRIES)
             except Exception as error:
                 logger.warning("Groq sentiment client initialization failed: %s", error)
 
@@ -219,10 +220,51 @@ class SentimentModule:
         if self.client is None:
             return None
 
-        trimmed_text = text.strip()[:6000]
-        if not trimmed_text:
-            return None
+        parts = split_for_model(text)
+        results = []
+        for part in parts:
+            result = self._analyze_part_with_llm(part, detected_lang)
+            if result is None:
+                return None
+            results.append(result)
+        return self._combine_results(results, [len(part) for part in parts]) if results else None
 
+    def _combine_results(self, results: List[Dict], sizes: List[int]) -> Dict:
+        """Combine the results for the parts of a long text; longer parts count more"""
+        if len(results) == 1:
+            return results[0]
+
+        shares = [size / sum(sizes) for size in sizes]
+
+        def share_by(key):
+            totals = {}
+            for result, share in zip(results, shares):
+                totals[result[key]] = totals.get(result[key], 0) + share
+            return totals
+
+        sentiments = share_by("sentiment")
+        if min(sentiments.get("Positive", 0), sentiments.get("Negative", 0)) >= 0.25:
+            sentiment = "Mixed"
+        else:
+            sentiment = max(sentiments, key=sentiments.get)
+
+        emotion_scores = {
+            emotion: round(sum(r["emotion_scores"][emotion] * share for r, share in zip(results, shares)), 3)
+            for emotion in results[0]["emotion_scores"]
+        }
+        intensities = share_by("intensity")
+        return {
+            "sentiment": sentiment,
+            "dominant_emotion": max(emotion_scores, key=emotion_scores.get),
+            "emotion_scores": emotion_scores,
+            "confidence": sum(r["confidence"] * share for r, share in zip(results, shares)),
+            "intensity": max(intensities, key=intensities.get),
+            "language": results[0]["language"],
+            "explanation": " ".join(r["explanation"] for r in results if r["explanation"]),
+        }
+
+    def _analyze_part_with_llm(self, text: str, detected_lang: str) -> Optional[Dict]:
+        """Classify one part of the text"""
         schema = {
             "sentiment": "Positive | Negative | Neutral | Mixed",
             "dominant_emotion": "angry | frustrated | happy | sad | anxious | surprised | calm | excited | neutral",
@@ -260,7 +302,7 @@ Rules:
 Detected language hint: {detected_lang}
 
 Text:
-\"\"\"{trimmed_text}\"\"\"
+\"\"\"{text.strip()}\"\"\"
 """
 
         try:

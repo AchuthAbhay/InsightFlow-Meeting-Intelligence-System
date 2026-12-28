@@ -8,6 +8,7 @@ from groq import Groq
 
 from config import Config
 from modules.groq_options import completion_options
+from modules.text_chunks import split_text
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ class TranslationModule:
         """Translate chunk by chunk, keeping the whitespace between chunks"""
         detected_lang = source_lang
         parts = []
-        for chunk in self._split_text(text, GROQ_CHUNK_CHARS):
+        for chunk in split_text(text, GROQ_CHUNK_CHARS):
             body = chunk.strip()
             if not body:
                 parts.append(chunk)
@@ -91,26 +92,6 @@ class TranslationModule:
             start = chunk.index(body)
             parts.append(chunk[:start] + translated + chunk[start + len(body):])
         return ''.join(parts), detected_lang
-
-    def _split_text(self, text, max_chars):
-        """Split at line and sentence ends; joining the chunks restores the text"""
-        chunks = []
-        current = ''
-        for sentence in re.findall(r'[^\n.!?।。！？]*(?:[\n.!?।。！？]+\s*|$)', text):
-            while len(sentence) > max_chars:
-                if current:
-                    chunks.append(current)
-                    current = ''
-                cut = sentence.rfind(' ', 1, max_chars) + 1 or max_chars
-                chunks.append(sentence[:cut])
-                sentence = sentence[cut:]
-            if len(current) + len(sentence) > max_chars:
-                chunks.append(current)
-                current = ''
-            current += sentence
-        if current:
-            chunks.append(current)
-        return chunks
 
     def _translate_with_groq(self, text, source_lang, target_lang):
         """Return (translation, source language code)"""
@@ -154,7 +135,7 @@ class TranslationModule:
         langpair = f"{codes.get(source_lang, source_lang)}|{codes.get(target_lang, target_lang)}"
         detected_lang = source_lang
         parts = []
-        for chunk in self._split_text(text, MYMEMORY_CHUNK_CHARS):
+        for chunk in split_text(text, MYMEMORY_CHUNK_CHARS):
             body = chunk.strip()
             if not body:
                 parts.append(chunk)

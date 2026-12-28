@@ -8,10 +8,14 @@ from dotenv import load_dotenv
 from groq import Groq
 
 from config import Config
-from modules.groq_options import completion_options
+from modules.groq_options import LONG_TEXT_RETRIES, completion_options
+from modules.text_chunks import split_for_model
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+EMOJI_PATTERN = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]')
+
 
 class SummarizerModule:
     """
@@ -58,7 +62,7 @@ class SummarizerModule:
         if not api_key:
             raise ValueError("GROQ_API_KEY missing from environment variables")
 
-        self.client = Groq(api_key=api_key)
+        self.client = Groq(api_key=api_key, max_retries=LONG_TEXT_RETRIES)
         self.model = Config.GROQ_MODEL
         logger.info("SummarizerModule initialized successfully with multi-language support")
 
@@ -90,7 +94,7 @@ class SummarizerModule:
             logger.info(f"Input text length: {len(transcript_text)} characters")
             
             # Build prompt based on type, length, and target language
-            prompt = self._build_prompt(transcript_text, summary_type, length, include_key_points, target_lang)
+            prompt = self._build_prompt(self._condense(transcript_text), summary_type, length, include_key_points, target_lang)
             
             # Get language-specific system prompt
             system_prompt = self.LANGUAGE_PROMPTS.get(target_lang, self.LANGUAGE_PROMPTS['en'])
@@ -146,6 +150,47 @@ class SummarizerModule:
                 "success": False,
                 "error": str(e)
             }
+
+    def _condense(self, text):
+        """
+        Return the text unchanged if it fits in one request; otherwise turn each
+        part into notes, repeating until the notes fit.
+        """
+        parts = split_for_model(text)
+        while len(parts) > 1:
+            logger.info(f"Long transcript: taking notes on {len(parts)} parts")
+            notes = '\n\n'.join(self._take_notes(part) for part in parts)
+            shorter = split_for_model(notes)
+            if len(shorter) >= len(parts):
+                raise RuntimeError("The transcript is too long to summarize")
+            text, parts = notes, shorter
+        return text
+
+    def _take_notes(self, part):
+        """Write short notes on one part of a long transcript"""
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You take notes on one part of a longer meeting transcript. "
+                        "Write at most 250 words in English as short dash points. Keep every decision, "
+                        "task with its owner and deadline, number, open question and main topic. "
+                        "Keep names as they are spoken. Do not add an introduction."
+                    ),
+                },
+                {"role": "user", "content": part},
+            ],
+            temperature=0.2,
+            max_tokens=1500,
+            **completion_options(self.model)
+        )
+        choice = response.choices[0]
+        notes = (choice.message.content or '').strip()
+        if not notes or choice.finish_reason == 'length':
+            raise RuntimeError("Could not read the whole transcript. Please try again.")
+        return notes
 
     def _detect_language(self, text: str) -> str:
         """Detect the language of input text"""
@@ -263,11 +308,6 @@ Additionally, please identify and highlight any:
 - Key questions raised
 """ if include_key_points else ""
 
-        # Truncate text if too long (approximate token limit)
-        max_chars = 12000
-        if len(text) > max_chars:
-            text = text[:max_chars] + "..."
-
         prompt = f"""Please summarize the following meeting transcript.
 
 SUMMARY TYPE: {summary_type.upper()}
@@ -328,8 +368,9 @@ Generate a well-structured, professional summary following the exact format spec
         for line in lines:
             # Remove Markdown bold markers; the UI shows plain text
             line = line.replace('**', '')
-            # Remove any emojis or special characters
-            line = re.sub(r'[^\x00-\x7F\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0980-\u09FF\u0A80-\u0AFF\u0C80-\u0CFF\u0D00-\u0D7F\u0A00-\u0A7F]+', '', line)
+            # Keep all letters and symbols of every language; remove only emojis
+            line = EMOJI_PATTERN.sub('', line)
+            line = line.replace('\u2011', '-')  # non-breaking hyphen
             # Remove multiple spaces
             line = re.sub(r'\s+', ' ', line).strip()
             if line:

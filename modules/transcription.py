@@ -14,6 +14,9 @@ ASSEMBLYAI_API_KEY = os.getenv("ASSEMBLYAI_API_KEY")
 BASE_URL = "https://api.assemblyai.com/v2"
 
 
+MAX_POLL_FAILURES = 10
+
+
 class TranscriptionModule:
     """
     AssemblyAI Transcription Module with multilingual support
@@ -171,42 +174,44 @@ class TranscriptionModule:
     def _poll(self, transcript_id, max_attempts=120, fast_poll=False):
         """Poll for transcription completion"""
         attempts = 0
+        failures_in_a_row = 0
         start_time = time.time()
         
         while attempts < max_attempts:
+            attempts += 1
             try:
                 response = requests.get(
                     f"{BASE_URL}/transcript/{transcript_id}",
                     headers=self.headers,
                     timeout=30
                 )
-
                 response.raise_for_status()
                 data = response.json()
-
-                if data["status"] == "completed":
-                    elapsed_time = time.time() - start_time
-                    logger.info(f"Transcription completed in {elapsed_time:.2f} seconds")
-                    return data
-
-                elif data["status"] == "error":
-                    error_msg = data.get("error", "Unknown error occurred")
-                    logger.error(f"Transcription error: {error_msg}")
-                    raise Exception(f"Transcription failed: {error_msg}")
-
-                elif data["status"] in ["queued", "processing"]:
-                    logger.debug(f"Transcription {data['status']}...")
-
-                if fast_poll:
-                    time.sleep(min(1.0 + attempts * 0.5, 3.0))
-                else:
-                    time.sleep(min(3 * (attempts + 1), 10))
-                attempts += 1
-
-            except Exception as e:
+            except (requests.exceptions.RequestException, ValueError) as e:
+                # Short connection problems pass; a rejected request will not
+                status = getattr(getattr(e, 'response', None), 'status_code', None)
+                rejected = status is not None and 400 <= status < 500 and status != 429
+                failures_in_a_row += 1
                 logger.error(f"Polling error: {str(e)}")
+                if rejected or failures_in_a_row >= MAX_POLL_FAILURES:
+                    raise
                 time.sleep(2 if fast_poll else 5)
-                attempts += 1
+                continue
+
+            failures_in_a_row = 0
+            if data["status"] == "completed":
+                elapsed_time = time.time() - start_time
+                logger.info(f"Transcription completed in {elapsed_time:.2f} seconds")
+                return data
+
+            if data["status"] == "error":
+                raise Exception(data.get("error") or "Unknown error occurred")
+
+            logger.debug(f"Transcription {data['status']}...")
+            if fast_poll:
+                time.sleep(min(1.0 + attempts * 0.5, 3.0))
+            else:
+                time.sleep(min(3 * attempts, 10))
 
         raise Exception("Transcription timeout: Maximum polling attempts exceeded")
 

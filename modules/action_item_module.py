@@ -10,7 +10,8 @@ from dotenv import load_dotenv
 from groq import Groq
 
 from config import Config
-from modules.groq_options import completion_options
+from modules.groq_options import LONG_TEXT_RETRIES, completion_options
+from modules.text_chunks import split_for_model
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class ActionItemModule:
     def __init__(self):
         if not GROQ_API_KEY:
             raise ValueError("GROQ_API_KEY not found")
-        self.client = Groq(api_key=GROQ_API_KEY)
+        self.client = Groq(api_key=GROQ_API_KEY, max_retries=LONG_TEXT_RETRIES)
         self.model = Config.GROQ_MODEL
         logger.info("ActionItemModule initialized with full language support")
 
@@ -68,12 +69,20 @@ class ActionItemModule:
         if not transcript or not transcript.strip():
             return []
 
+        output_lang_name = self.LANGUAGE_MAP.get(output_language, 'English')
+        items = []
+        for part in split_for_model(transcript):
+            for item in self._extract_part(part, output_language, output_lang_name, items):
+                if not any(item.task.casefold() == found.task.casefold() for found in items):
+                    items.append(item)
+
+        logger.info(f"Extracted {len(items)} action items in {output_lang_name}")
+        return items
+
+    def _extract_part(self, transcript, output_language, output_lang_name, found) -> List[ActionItem]:
+        """Extract action items from one part, leaving out those already found"""
         try:
-            detected_lang = self._detect_language(transcript)
-            output_lang_name = self.LANGUAGE_MAP.get(output_language, 'English')
-            logger.info(f"Extracting from {detected_lang}, output in {output_lang_name}")
-            
-            prompt = self._build_extraction_prompt(transcript, detected_lang, output_language, output_lang_name)
+            prompt = self._build_extraction_prompt(transcript, output_lang_name, found)
             system_prompt = self._get_system_prompt(output_language, output_lang_name)
             
             response = self.client.chat.completions.create(
@@ -87,28 +96,22 @@ class ActionItemModule:
                 **completion_options(self.model)
             )
 
-            if not response or not response.choices:
-                return self._fallback_extraction(transcript)
-
-            raw_output = response.choices[0].message.content.strip()
-            items_data = self._parse_json_response(raw_output)
-            
-            if not items_data:
+            items_data = self._parse_json_response(response.choices[0].message.content or '')
+            if items_data is None:
+                logger.warning("Action item response was not valid JSON")
                 return self._fallback_extraction(transcript)
             
             items = []
             for item in items_data:
                 action_item = ActionItem(
-                    task=item.get("task", "").strip(),
+                    task=str(item["task"]).strip(),
                     assignee=item.get("assignee"),
                     deadline=item.get("deadline"),
                     priority=item.get("priority"),
                     source_text=item.get("source_text", "")
                 )
-                if action_item.task and len(action_item.task) > 5:
+                if len(action_item.task) > 5:
                     items.append(action_item)
-            
-            logger.info(f"Extracted {len(items)} action items in {output_lang_name}")
             return items
 
         except Exception as e:
@@ -196,15 +199,19 @@ Return ONLY valid JSON array. No other text."""
         
         return prompt + lang_instructions.get(output_lang, "")
 
-    def _build_extraction_prompt(self, transcript: str, input_lang: str, output_lang: str, output_lang_name: str) -> str:
+    def _build_extraction_prompt(self, transcript: str, output_lang_name: str, found: List[ActionItem]) -> str:
         """Build extraction prompt with full language support"""
+        already_found = ""
+        if found:
+            tasks = "\n".join(f"- {item.task}" for item in found[-40:])
+            already_found = f"\nThese tasks were already found earlier in the meeting. Do not repeat them:\n{tasks}\n"
         return f"""
 Extract action items from the transcript below.
 
 IMPORTANT: Output the tasks in {output_lang_name} language.
-
+{already_found}
 Transcript:
-{transcript[:10000]}
+{transcript}
 
 Return ONLY valid JSON array. Example:
 [
@@ -220,8 +227,8 @@ Return ONLY valid JSON array. Example:
 Extract action items in {output_lang_name}:
 """
 
-    def _parse_json_response(self, raw_output: str) -> List[Dict[str, Any]]:
-        """Parse JSON response"""
+    def _parse_json_response(self, raw_output: str) -> Optional[List[Dict[str, Any]]]:
+        """Parse JSON response; None if it is not valid, [] if there are no tasks"""
         try:
             cleaned = raw_output.strip()
             cleaned = re.sub(r'```json\s*', '', cleaned)
@@ -239,7 +246,7 @@ Extract action items in {output_lang_name}:
                         return [item for item in data if isinstance(item, dict) and item.get('task')]
             except:
                 pass
-            return []
+            return None
 
     def _fallback_extraction(self, transcript: str) -> List[ActionItem]:
         """Fallback extraction using regex"""

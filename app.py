@@ -11,6 +11,7 @@ from io import BytesIO
 
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, send_file
 from flask_sock import Sock
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 # Import configuration
@@ -137,6 +138,20 @@ def is_valid_email(email):
     return "@" in email and "." in email
 
 
+def storage_filename(original):
+    """Safe name for storing a file; keeps the extension of names like मीटिंग.mp3"""
+    stem, extension = os.path.splitext(original)
+    stem, extension = secure_filename(stem) or "file", secure_filename(extension)
+    return f"{stem}.{extension}" if extension else stem
+
+
+def parse_deadline(value):
+    """Turn a date from the browser into a datetime; empty means no deadline"""
+    if not value:
+        return None
+    return datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+
+
 def guess_audio_mimetype(file_path):
     mimetype, _ = mimetypes.guess_type(file_path)
     return mimetype or "application/octet-stream"
@@ -157,12 +172,11 @@ def index_transcript_safely(transcript):
 @app.before_request
 def before_request():
     """Handle route permissions"""
-    public_routes = ['/', '/index', '/home', '/login', '/signup', 
-                     '/api/login', '/api/signup', '/api/contact', '/static', '/api/health']
+    public_routes = {'/', '/index', '/home', '/login', '/signup',
+                     '/api/login', '/api/signup', '/api/logout', '/api/contact', '/api/health'}
     
-    for route in public_routes:
-        if request.path.startswith(route):
-            return None
+    if request.path in public_routes or request.path.startswith('/static/'):
+        return None
     
     if request.path.startswith('/api/'):
         # WebSocket upgrade for live streaming — auth checked in live_stream_socket
@@ -176,6 +190,13 @@ def before_request():
         return redirect(url_for('login_page'))
     
     return None
+
+@app.before_request
+def check_json_body():
+    """The API reads JSON bodies as objects; reject anything else clearly"""
+    if request.path.startswith('/api/') and request.is_json and request.content_length:
+        if not isinstance(request.get_json(), dict):
+            return jsonify({"success": False, "error": "The request body must be a JSON object"}), 400
 
 # ========== USER LOADER ==========
 @login_manager.user_loader
@@ -227,8 +248,8 @@ def signup_page():
 @app.route("/api/login", methods=["POST"])
 def api_login():
     data = request.get_json()
-    email = (data.get('email') or '').strip().lower()
-    password = data.get('password')
+    email = str(data.get('email') or '').strip().lower()
+    password = str(data.get('password') or '')
     remember = data.get('remember', False)
     
     if not email or not password:
@@ -616,6 +637,9 @@ def live_stream_socket(ws):
         result = live_transcriber.add_transcript_segment(
             session_id, text, "auto", confidence
         )
+        # Runs in the streaming thread, which has no app context of its own
+        with app.app_context():
+            live_transcriber.save_session(session_id, db.session)
         segment = result.get("segment") if result.get("success") else None
         safe_send(json.dumps({
             "type": "final",
@@ -698,6 +722,7 @@ def live_add_segment():
     result = live_transcriber.add_transcript_segment(session_id, text, language, confidence)
     
     if result['success']:
+        live_transcriber.save_session(session_id, db.session)
         return jsonify({
             "success": True,
             "segment": result['segment'],
@@ -785,42 +810,24 @@ def live_end_session():
         audio_file.save(saved_audio_path)
         logger.info("Saved live session audio to %s", saved_audio_path)
 
-    end_result = live_transcriber.end_session(session_id)
+    result = live_transcriber.end_session(session_id, db.session, audio_path=saved_audio_path)
 
-    if not end_result["success"]:
-        if saved_audio_path and os.path.exists(saved_audio_path):
-            os.remove(saved_audio_path)
-        return jsonify({"success": False, "error": end_result["error"]}), 500
-
-    from extensions import db
-
-    save_result = live_transcriber.save_session_to_db(
-        session_id,
-        session["user_id"],
-        db.session,
-        audio_path=saved_audio_path,
-    )
-
-    if save_result["success"]:
-        transcript = db.session.get(Transcript, save_result["transcript_id"])
-        if transcript:
-            index_transcript_safely(transcript)
-        live_session = db.session.get(LiveSession, save_result["live_session_id"])
-        audio_url = f"/api/audio/{save_result['live_session_id']}" if live_session and live_session.audio_path else None
+    if result["success"]:
+        index_transcript_safely(db.session.get(Transcript, result["transcript_id"]))
         return jsonify({
             "success": True,
-            "session_data": end_result["session_data"],
+            "session_data": result["session_data"],
             "db_ids": {
-                "live_session_id": save_result["live_session_id"],
-                "transcript_id": save_result["transcript_id"],
+                "live_session_id": result["live_session_id"],
+                "transcript_id": result["transcript_id"],
             },
-            "audio_url": audio_url,
+            "audio_url": f"/api/audio/{result['live_session_id']}" if saved_audio_path else None,
             "message": "Session saved successfully",
         })
 
     if saved_audio_path and os.path.exists(saved_audio_path):
         os.remove(saved_audio_path)
-    return jsonify({"success": False, "error": save_result["error"]}), 500
+    return jsonify({"success": False, "error": result["error"]}), 500
 
 
 @app.route("/api/live/history", methods=["GET"])
@@ -1014,7 +1021,8 @@ def transcribe():
     
     language = request.form.get('language', 'auto')
     audio_data = audio.read()
-    filename = secure_filename(audio.filename)
+    original_name = os.path.basename(audio.filename.replace('\\', '/'))
+    filename = storage_filename(original_name)
     user_id = session['user_id']
     
     # Save temporarily
@@ -1049,8 +1057,8 @@ def transcribe():
         # Save to database
         db_transcript = Transcript(
             user_id=user_id,
-            filename=filename,
-            title=filename.rsplit('.', 1)[0].replace('_', ' '),
+            filename=original_name[-255:],
+            title=os.path.splitext(original_name)[0].replace('_', ' ')[:255],
             duration=transcript['metadata']['duration'],
             word_count=word_count,
             speaker_count=speaker_count,
@@ -1183,6 +1191,10 @@ def delete_transcript(transcript_id):
         )
     except Exception as exc:
         logger.warning("Qdrant cleanup failed for transcript %s: %s", transcript.id, exc)
+
+    # SQLite can give the same id to a later transcript, so clear every link to this one
+    for model in (Summary, Task, SentimentAnalysis):
+        model.query.filter_by(transcript_id=transcript.id).update({"transcript_id": None})
 
     db.session.delete(transcript)
     db.session.commit()
@@ -1354,7 +1366,7 @@ def summarize_document():
         return jsonify({"success": False, "error": "No file selected"}), 400
     
     # Save temporarily
-    filename = secure_filename(document.filename)
+    filename = storage_filename(document.filename)
     user_id = session['user_id']
     temp_path = get_local_file_path(user_id, filename, 'temp')
     document.save(temp_path)
@@ -1538,16 +1550,10 @@ def create_task():
             transcript_id=data.get('transcript_id')
         )
         
-        if data.get('deadline'):
-            try:
-                # Try ISO format
-                task.deadline = datetime.fromisoformat(data['deadline'].replace('Z', '+00:00'))
-            except:
-                try:
-                    # Try YYYY-MM-DD format
-                    task.deadline = datetime.strptime(data['deadline'], '%Y-%m-%d')
-                except:
-                    pass
+        try:
+            task.deadline = parse_deadline(data.get('deadline'))
+        except ValueError:
+            return jsonify({"success": False, "error": "Invalid deadline"}), 400
         
         db.session.add(task)
         db.session.commit()
@@ -1582,20 +1588,20 @@ def update_task(task_id):
             task.description = data['description']
         if 'status' in data:
             task.status = data['status']
-            if data['status'] == 'completed' and not task.completed_at:
+            if data['status'] != 'completed':
+                task.completed_at = None
+            elif not task.completed_at:
                 task.completed_at = datetime.utcnow()
         if 'assignee' in data:
             task.assignee = data['assignee']
         if 'priority' in data:
             task.priority = data['priority']
-        if 'deadline' in data and data['deadline']:
+        if 'deadline' in data:
             try:
-                task.deadline = datetime.fromisoformat(data['deadline'].replace('Z', '+00:00'))
-            except:
-                try:
-                    task.deadline = datetime.strptime(data['deadline'], '%Y-%m-%d')
-                except:
-                    pass
+                task.deadline = parse_deadline(data['deadline'])
+            except ValueError:
+                db.session.rollback()
+                return jsonify({"success": False, "error": "Invalid deadline"}), 400
         
         db.session.commit()
         
@@ -2244,21 +2250,44 @@ def update_folder(folder_id):
 @app.route("/api/health", methods=["GET"])
 def health_check():
     try:
-        db.session.execute('SELECT 1')
-        db_status = "healthy"
+        db.session.execute(db.text('SELECT 1'))
+        healthy = True
     except Exception as e:
-        db_status = f"unhealthy: {str(e)}"
+        logger.error(f"Health check failed: {str(e)}")
+        healthy = False
     
     return jsonify({
-        "status": "healthy",
-        "database": db_status,
+        "status": "healthy" if healthy else "unhealthy",
+        "database": "healthy" if healthy else "unhealthy",
         "timestamp": datetime.utcnow().isoformat()
-    })
+    }), 200 if healthy else 503
 
 # ========== ERROR HANDLERS ==========
 @app.errorhandler(404)
 def not_found_error(error):
     return jsonify({"success": False, "error": "Resource not found"}), 404
+
+def discard_upload():
+    """Read the rest of a refused upload; browsers show the reply only after sending it"""
+    remaining = request.content_length or 0
+    if remaining > 5 * app.config['MAX_CONTENT_LENGTH']:
+        return
+    while remaining > 0:
+        chunk = request.environ['wsgi.input'].read(min(remaining, 1024 * 1024))
+        if not chunk:
+            break
+        remaining -= len(chunk)
+
+@app.errorhandler(HTTPException)
+def http_error(error):
+    """Answer API calls with JSON, because the pages read every reply as JSON"""
+    if not request.path.startswith('/api/'):
+        return error
+    message = error.description
+    if error.code == 413:
+        discard_upload()
+        message = f"File is too large. The limit is {app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024)} MB."
+    return jsonify({"success": False, "error": message}), error.code
 
 @app.errorhandler(500)
 def internal_error(error):
