@@ -28,32 +28,37 @@ Teams often collect recordings and transcripts but struggle to turn them into us
 
 ## UI Preview
 
-### Marketing Landing Page
-![Marketing landing page](docs/images/landingpage.jpeg)
+The people and meetings in these pictures are sample data.
 
-### Dashboard
-![InsightFlow AI Dashboard](docs/images/dashboard.jpeg)
+### Landing page
 
-### Upload and Transcribe
-![Upload and Transcribe](docs/images/transcibe.jpeg)
+![The landing page: a sound wave plays while the headline lights up, then the example window and feature boxes appear](docs/images/landing.gif)
 
-### Live Translation
-![Live Translation](docs/images/live_translation.jpeg)
+### A quick tour of the app
 
-### Summarization
-![Summarization](docs/images/summarization.jpeg)
+![A tour through the dashboard, transcript, summary, tasks, AI chat, speakers and translation pages](docs/images/app_tour.gif)
 
-### AI Chat
-![AI Chat over transcripts](docs/images/aichat.jpeg)
+### Screenshots
 
-### Speaker Identification
-![Speaker Identification](docs/images/speakeridentification.jpeg)
+| Dashboard | Transcript |
+| --- | --- |
+| ![Dashboard with activity, sentiment and open tasks](docs/images/dashboard.jpeg) | ![Transcript with a label for each speaker](docs/images/transcibe.jpeg) |
 
-### Sentiment Analysis
-![Sentiment Analysis](docs/images/sentiment.jpeg)
+| Live transcription | Summaries |
+| --- | --- |
+| ![Live transcription in English and Hindi](docs/images/live_translation.jpeg) | ![Executive summary with decisions and action items](docs/images/summarization.jpeg) |
 
-### Calendar and Tasks
-![Calendar Integration](docs/images/calendar.jpeg)
+| AI chat | Tasks |
+| --- | --- |
+| ![A question answered from the transcripts](docs/images/aichat.jpeg) | ![Task list with people, dates and priorities](docs/images/tasks.jpeg) |
+
+| Speakers | Sentiment |
+| --- | --- |
+| ![Talk time and timeline for each speaker](docs/images/speakeridentification.jpeg) | ![Overall sentiment and emotions](docs/images/sentiment.jpeg) |
+
+| Translation | Calendar |
+| --- | --- |
+| ![English text translated into Hindi](docs/images/translation.jpeg) | ![Calendar with meetings and deadlines](docs/images/calendar.jpeg) |
 
 ## Core Stack
 
