@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Meeting notes, tasks and answers{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">{% endblock %}
+{% block styles %}
+    <link rel="preload" as="image" href="{{ url_for('static', filename='images/hero.webp') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/home_motion.css') }}">
+    <script>
+        // Without this class the page is complete and still
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion');
+    </script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/home.js') }}" onerror="document.documentElement.classList.remove('motion')"></script>{% endblock %}
+
+{# Text that lights up word by word, like live transcription #}
+{% macro spoken(text, start=0) %}<span class="spoken">{% for word in text.split() %}<span style="--i: {{ start + loop.index0 }}">{{ word }}</span>{{ " " if not loop.last }}{% endfor %}</span>{% endmacro %}
 
 {% block body %}
 <header class="site-nav">
@@ -22,29 +34,45 @@
     <div class="hero">
         <div class="wrap">
             <span class="pill">Built for meetings in Indian languages too</span>
-            <h1>Walk out of every meeting with the work sorted</h1>
+            <h1>{{ spoken("Walk out of every meeting with the work sorted") }}</h1>
             <p class="lead">InsightFlow writes down who said what, sums it up, lists the tasks, and answers your questions about it later.</p>
             <div class="buttons">
                 <a class="button" href="#features">See what it does</a>
                 <a class="button primary" href="/signup">Create an account</a>
             </div>
 
-            <div class="demo glass">
+            <div class="demo-area">
+            <canvas class="sound" id="sound" aria-hidden="true"></canvas>
+            <div class="demo glass" id="demo">
                 <div class="demo-rail">
-                    <div class="on"><i class="fas fa-comment-dots"></i>Ask</div>
-                    <div><i class="fas fa-file-alt"></i>Summary</div>
-                    <div><i class="fas fa-tasks"></i>Tasks</div>
-                    <div><i class="fas fa-language"></i>Translate</div>
+                    {% for view, icon, label in [("ask", "fa-comment-dots", "Ask"), ("summary", "fa-file-alt", "Summary"), ("tasks", "fa-tasks", "Tasks"), ("translate", "fa-language", "Translate")] %}
+                    <button data-view="{{ view }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"><i class="fas {{ icon }}"></i>{{ label }}</button>
+                    {% endfor %}
                 </div>
-                <div class="demo-card">
-                    <h3>What did we decide about the launch?</h3>
-                    <p>The mobile app goes out in February. Priya sends the budget first, and Amit fixes the login problem before testing starts.</p>
-                    <span class="tag">From Product review</span>
-                    <ul style="margin-top: 22px">
-                        <li>Send the budget report <span>Priya, Friday</span></li>
-                        <li>Fix the login problem <span>Amit, Monday</span></li>
-                        <li>Book the test devices <span>Sana</span></li>
-                    </ul>
+                <div class="demo-views">
+                    <div class="demo-card active" id="view-ask">
+                        <h3>{{ spoken("What did we decide about the launch?") }}</h3>
+                        <p>{{ spoken("The mobile app goes out in February. Priya sends the budget first, and Amit fixes the login problem before testing starts.", 12) }}</p>
+                        <span class="tag step" style="--i: 6">From Product review</span>
+                    </div>
+                    <div class="demo-card" id="view-summary">
+                        <h3>Product review</h3>
+                        <p>{{ spoken("The team agreed to launch the mobile app in February, once the login problem is fixed and the budget is approved.") }}</p>
+                        <span class="tag step" style="--i: 4">Executive summary</span>
+                    </div>
+                    <div class="demo-card" id="view-tasks">
+                        <h3>Tasks from Product review</h3>
+                        <ul>
+                            <li class="step" style="--i: 1">Send the budget report <span>Priya, Friday</span></li>
+                            <li class="step" style="--i: 2">Fix the login problem <span>Amit, Monday</span></li>
+                            <li class="step" style="--i: 3">Book the test devices <span>Sana</span></li>
+                        </ul>
+                    </div>
+                    <div class="demo-card" id="view-translate">
+                        <h3>English to Hindi</h3>
+                        <p>{{ spoken("We will launch the app in February.") }}</p>
+                        <p lang="hi">{{ spoken("हम फ़रवरी में ऐप लॉन्च करेंगे।", 10) }}</p>
+                    </div>
                 </div>
                 <div class="demo-stack">
                     <div class="demo-card">
@@ -54,15 +82,16 @@
                     <div class="demo-card"><h3>Mood</h3><p>Mostly positive</p></div>
                 </div>
             </div>
+            </div>
             <p class="example-note">The meetings shown on this page are examples.</p>
         </div>
     </div>
 
-    <div class="languages wrap">
+    <div class="languages wrap stage">
         <p>Works in 15 languages</p>
         <ul>
             {% for code, name in [("en", "English"), ("hi", "हिन्दी"), ("mr", "मराठी"), ("ta", "தமிழ்"), ("te", "తెలుగు"), ("bn", "বাংলা"), ("gu", "ગુજરાતી"), ("kn", "ಕನ್ನಡ"), ("ml", "മലയാളം"), ("pa", "ਪੰਜਾਬੀ"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("ja", "日本語"), ("zh", "中文")] %}
-            <li lang="{{ code }}">{{ name }}</li>
+            <li lang="{{ code }}" style="--i: {{ loop.index0 }}">{{ name }}</li>
             {% endfor %}
         </ul>
     </div>
@@ -75,18 +104,18 @@
             </div>
             <div class="cards">
                 <article>
-                    <div class="scene boulder">
+                    <div class="scene boulder stage">
                         <div class="glass">
-                            <p class="question" lang="hi">बजट कौन भेजेगा और कब?</p>
-                            <p class="answer" lang="hi">प्रिया शुक्रवार तक बजट रिपोर्ट भेजेगी।</p>
-                            <span class="source">Product review, Speaker B</span>
+                            <p class="question" lang="hi">{{ spoken("बजट कौन भेजेगा और कब?") }}</p>
+                            <p class="answer" lang="hi">{{ spoken("प्रिया शुक्रवार तक बजट रिपोर्ट भेजेगी।", 9) }}</p>
+                            <span class="source step" style="--i: 7">Product review, Speaker B</span>
                         </div>
                     </div>
                     <h3>Ask your meetings anything</h3>
                     <p>Type a question and get an answer from your own transcripts, with the meeting it came from.</p>
                 </article>
                 <article>
-                    <div class="scene peak">
+                    <div class="scene peak stage">
                         <div class="glass">
                             <h3>How the meeting felt</h3>
                             <div class="mood">
@@ -100,20 +129,20 @@
                     <p>Sentiment analysis shows whether a conversation was positive, neutral, negative or mixed.</p>
                 </article>
                 <article>
-                    <div class="scene peak" style="background-position: 80% 70%">
+                    <div class="scene peak stage" style="--position: 80% 70%">
                         <div class="glass">
-                            <div class="turn"><span>English</span>We will launch the app in February.</div>
-                            <div class="turn" lang="hi"><span>Hindi</span>हम फ़रवरी में ऐप लॉन्च करेंगे।</div>
+                            <div class="turn"><span>English</span>{{ spoken("We will launch the app in February.") }}</div>
+                            <div class="turn" lang="hi"><span>Hindi</span>{{ spoken("हम फ़रवरी में ऐप लॉन्च करेंगे।", 11) }}</div>
                         </div>
                     </div>
                     <h3>Translate for the whole team</h3>
                     <p>Turn a transcript, a summary or a PDF or Word document into any supported language.</p>
                 </article>
                 <article>
-                    <div class="scene warm">
+                    <div class="scene warm stage">
                         <div class="glass">
-                            <div class="turn"><span>Speaker A</span>Can we have the budget this week?</div>
-                            <div class="turn"><span>Speaker B</span>Yes, I will send it by Friday.</div>
+                            <div class="turn"><span>Speaker A</span>{{ spoken("Can we have the budget this week?") }}</div>
+                            <div class="turn"><span>Speaker B</span>{{ spoken("Yes, I will send it by Friday.", 11) }}</div>
                         </div>
                     </div>
                     <h3>Know who said what</h3>
@@ -123,10 +152,10 @@
         </div>
     </section>
 
-    <section class="band">
+    <section class="band" id="recorder">
         <div class="wrap">
             <div class="recorder glass">
-                <header><div>Product review</div><span>02:38</span></header>
+                <header><div>Product review</div><span id="recorderTime">02:38</span></header>
                 <div class="wave" aria-hidden="true">
                     {% for height in [22, 34, 28, 52, 70, 46, 88, 60, 38, 74, 96, 66, 42, 58, 82, 50, 30, 64, 90, 72, 44, 26, 54, 78, 60, 36, 48, 68, 40, 24, 56, 34, 46, 28, 38, 20] %}
                     <i{% if loop.index < 22 %} class="played"{% endif %} style="--h: {{ height }}"></i>
@@ -157,10 +186,10 @@
                         <li><i class="fas fa-check"></i>Download it as text, PDF or Word</li>
                     </ul>
                 </div>
-                <div class="scene boulder">
+                <div class="scene boulder stage">
                     <div class="glass">
                         <h3>Product review summary</h3>
-                        <p class="answer" style="color: #cfccca">The team agreed to launch the mobile app in February, once the login problem is fixed and the budget is approved.</p>
+                        <p class="answer" style="color: #cfccca">{{ spoken("The team agreed to launch the mobile app in February, once the login problem is fixed and the budget is approved.") }}</p>
                         <span class="source">Executive</span> <span class="source">English</span>
                     </div>
                 </div>
@@ -175,12 +204,12 @@
                         <li><i class="fas fa-check"></i>One list for the tasks of every meeting</li>
                     </ul>
                 </div>
-                <div class="scene warm">
+                <div class="scene warm stage">
                     <div class="glass">
                         <h3>Tasks from Product review</h3>
-                        <div class="task"><div>Send the budget report<small>Priya, due Friday</small></div><span class="tag">High</span></div>
-                        <div class="task"><div>Fix the login problem<small>Amit, due Monday</small></div><span class="tag">High</span></div>
-                        <div class="task"><div>Book the test devices<small>Sana</small></div><span class="tag">Medium</span></div>
+                        <div class="task step" style="--i: 1"><div>Send the budget report<small>Priya, due Friday</small></div><span class="tag">High</span></div>
+                        <div class="task step" style="--i: 2"><div>Fix the login problem<small>Amit, due Monday</small></div><span class="tag">High</span></div>
+                        <div class="task step" style="--i: 3"><div>Book the test devices<small>Sana</small></div><span class="tag">Medium</span></div>
                     </div>
                 </div>
             </div>
