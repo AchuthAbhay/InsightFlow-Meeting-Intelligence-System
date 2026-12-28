@@ -6,6 +6,7 @@ import wave
 import io
 import base64
 import re
+import uuid
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 import threading
@@ -58,7 +59,7 @@ class LiveTranscriptionModule:
     def start_session(self, user_id: str, session_name: str = None) -> Dict:
         """Start a new live transcription session"""
         try:
-            session_id = f"live_{user_id}_{int(time.time())}"
+            session_id = f"live_{uuid.uuid4().hex}"
             
             session_data = {
                 'session_id': session_id,
@@ -88,6 +89,11 @@ class LiveTranscriptionModule:
                 "success": False,
                 "error": str(e)
             }
+
+    def is_owner(self, session_id: str, user_id) -> bool:
+        """Return True if the live session is active and belongs to the user"""
+        live_session = self.active_sessions.get(session_id)
+        return live_session is not None and str(live_session['user_id']) == str(user_id)
 
     def process_audio_chunk(self, session_id: str, audio_data: bytes, timestamp: str = None) -> Dict:
         """Process incoming audio chunk for transcription"""

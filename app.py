@@ -523,6 +523,11 @@ def get_audio_file(session_id):
 
 # ========== LIVE TRANSCRIPTION MODULE INTEGRATION ==========
 
+def live_session_not_found():
+    """Same response for missing and foreign sessions, so IDs cannot be probed"""
+    return jsonify({"success": False, "error": "Live session not found"}), 404
+
+
 @app.route("/api/live/start", methods=["POST"])
 @api_login_required
 def live_start_session():
@@ -668,6 +673,9 @@ def live_add_segment():
     if not session_id or not text:
         return jsonify({"success": False, "error": "Missing required fields"}), 400
     
+    if not live_transcriber.is_owner(session_id, session['user_id']):
+        return live_session_not_found()
+
     result = live_transcriber.add_transcript_segment(session_id, text, language, confidence)
     
     if result['success']:
@@ -689,6 +697,9 @@ def live_get_transcript():
     if not session_id:
         return jsonify({"success": False, "error": "session_id required"}), 400
     
+    if not live_transcriber.is_owner(session_id, session['user_id']):
+        return live_session_not_found()
+
     result = live_transcriber.get_full_transcript(session_id)
     
     if result['success']:
@@ -712,6 +723,9 @@ def live_get_languages():
     if not session_id:
         return jsonify({"success": False, "error": "session_id required"}), 400
     
+    if not live_transcriber.is_owner(session_id, session['user_id']):
+        return live_session_not_found()
+
     result = live_transcriber.get_detected_languages(session_id)
     
     if result['success']:
@@ -734,6 +748,9 @@ def live_end_session():
 
     if not session_id:
         return jsonify({"success": False, "error": "session_id required"}), 400
+
+    if not live_transcriber.is_owner(session_id, session['user_id']):
+        return live_session_not_found()
 
     saved_audio_path = None
     audio_file = request.files.get("audio")

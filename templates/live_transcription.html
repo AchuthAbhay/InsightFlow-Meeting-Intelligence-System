@@ -1913,7 +1913,8 @@
         startBtn.onclick = startRecording;
         pauseBtn.onclick = pauseRecording;
         stopBtn.onclick = stopRecording;
-        document.getElementById('logoutBtn').addEventListener('click', () => { 
+        document.getElementById('logoutBtn').addEventListener('click', async () => { 
+            await fetch('/api/logout', { method: 'POST' });
             localStorage.removeItem('isLoggedIn'); 
             window.location.href = '/'; 
         });

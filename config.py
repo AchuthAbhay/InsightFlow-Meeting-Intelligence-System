@@ -40,7 +40,10 @@ class Config:
     QDRANT_API_KEY = os.environ.get('QDRANT_API_KEY', '')
     QDRANT_COLLECTION = os.environ.get('QDRANT_COLLECTION')
     QDRANT_VECTOR_SIZE = int(os.environ.get('QDRANT_VECTOR_SIZE', '256'))
-    GROQ_CHAT_MODEL = os.environ.get('GROQ_CHAT_MODEL', 'llama-3.1-8b-instant')
+    # Summaries, action items and sentiment
+    GROQ_MODEL = os.environ.get('GROQ_MODEL') or 'openai/gpt-oss-120b'
+    # Transcript chat
+    GROQ_CHAT_MODEL = os.environ.get('GROQ_CHAT_MODEL') or 'openai/gpt-oss-20b'
     RAG_TOP_K = int(os.environ.get('RAG_TOP_K', '5'))
     RAG_CHUNK_WORDS = int(os.environ.get('RAG_CHUNK_WORDS', '120'))
     RAG_CHUNK_OVERLAP = int(os.environ.get('RAG_CHUNK_OVERLAP', '30'))

@@ -2382,7 +2382,8 @@
             } catch (error) { document.getElementById('userName').textContent = 'User'; }
         }
 
-        document.getElementById('logoutBtn').addEventListener('click', () => {
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await fetch('/api/logout', { method: 'POST' });
             localStorage.removeItem('isLoggedIn');
             window.location.href = '/';
         });

@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from flask import current_app
 
 from models import Summary, Transcript
+from modules.groq_options import completion_options
 from services.rag_index_service import rag_index_service
 
 try:
@@ -297,7 +298,7 @@ class ChatService:
 
         try:
             client = Groq(api_key=api_key)
-            model = current_app.config.get("GROQ_CHAT_MODEL", "llama-3.1-8b-instant")
+            model = current_app.config["GROQ_CHAT_MODEL"]
             context = "\n\n".join(
                 f"Source: {chunk.title}\n"
                 f"Speaker: {chunk.speaker or 'Unknown'}\n"
@@ -308,6 +309,7 @@ class ChatService:
             completion = client.chat.completions.create(
                 model=model,
                 temperature=0.2,
+                **completion_options(model),
                 messages=[
                     {
                         "role": "system",

@@ -9,6 +9,9 @@ from datetime import datetime
 from dotenv import load_dotenv
 from groq import Groq
 
+from config import Config
+from modules.groq_options import completion_options
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 
@@ -57,7 +60,7 @@ class ActionItemModule:
         if not GROQ_API_KEY:
             raise ValueError("GROQ_API_KEY not found")
         self.client = Groq(api_key=GROQ_API_KEY)
-        self.model = "llama-3.3-70b-versatile"
+        self.model = Config.GROQ_MODEL
         logger.info("ActionItemModule initialized with full language support")
 
     def extract(self, transcript: str, output_language: str = 'en') -> List[ActionItem]:
@@ -80,7 +83,8 @@ class ActionItemModule:
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.2,
-                max_tokens=2000
+                max_tokens=3000,
+                **completion_options(self.model)
             )
 
             if not response or not response.choices:

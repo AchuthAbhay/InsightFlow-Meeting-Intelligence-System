@@ -194,7 +194,8 @@ QDRANT_URL=
 QDRANT_API_KEY=
 QDRANT_COLLECTION=insightflow_transcripts
 QDRANT_VECTOR_SIZE=256
-GROQ_CHAT_MODEL=llama-3.1-8b-instant
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_CHAT_MODEL=openai/gpt-oss-20b
 RAG_TOP_K=5
 RAG_CHUNK_WORDS=120
 RAG_CHUNK_OVERLAP=30
@@ -221,6 +222,7 @@ The app runs on `http://localhost:5000` by default.
 | `QDRANT_API_KEY` | Optional Qdrant API key |
 | `QDRANT_COLLECTION` | Transcript chunk collection name |
 | `QDRANT_VECTOR_SIZE` | Hash-vector size used for transcript indexing |
+| `GROQ_MODEL` | Model used for summaries, action items, and sentiment |
 | `GROQ_CHAT_MODEL` | Chat generation model used by transcript Q&A |
 | `RAG_TOP_K` | Number of retrieval results used in chat |
 | `RAG_CHUNK_WORDS` | Transcript chunk size for indexing |

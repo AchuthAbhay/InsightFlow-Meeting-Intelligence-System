@@ -12,6 +12,9 @@ try:
 except Exception:  # pragma: no cover - optional dependency path
     Groq = None
 
+from config import Config
+from modules.groq_options import completion_options
+
 logger = logging.getLogger(__name__)
 load_dotenv()
 
@@ -100,7 +103,7 @@ class SentimentModule:
     
     def __init__(self):
         """Initialize the SentimentModule"""
-        self.model = "llama-3.3-70b-versatile"
+        self.model = Config.GROQ_MODEL
         self.client = None
 
         api_key = os.getenv("GROQ_API_KEY")
@@ -271,7 +274,8 @@ Text:
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.1,
-                max_tokens=500,
+                max_tokens=1200,
+                **completion_options(self.model),
             )
 
             raw_content = response.choices[0].message.content.strip() if response and response.choices else ""

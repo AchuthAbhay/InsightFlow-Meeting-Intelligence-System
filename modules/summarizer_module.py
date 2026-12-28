@@ -7,6 +7,9 @@ from datetime import datetime
 from dotenv import load_dotenv
 from groq import Groq
 
+from config import Config
+from modules.groq_options import completion_options
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 
@@ -56,7 +59,7 @@ class SummarizerModule:
             raise ValueError("GROQ_API_KEY missing from environment variables")
 
         self.client = Groq(api_key=api_key)
-        self.model = "llama-3.3-70b-versatile"
+        self.model = Config.GROQ_MODEL
         logger.info("SummarizerModule initialized successfully with multi-language support")
 
     def summarize(self, transcript_text: str, summary_type: str = "executive", 
@@ -99,7 +102,8 @@ class SummarizerModule:
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.3,
-                max_tokens=self._get_max_tokens(length)
+                max_tokens=self._get_max_tokens(length),
+                **completion_options(self.model)
             )
 
             if not response or not response.choices:
@@ -285,10 +289,10 @@ Generate a well-structured, professional summary following the exact format spec
     def _get_max_tokens(self, length):
         """Get max tokens based on length preference"""
         return {
-            "short": 500,
-            "medium": 800,
-            "long": 1200
-        }.get(length, 800)
+            "short": 1000,
+            "medium": 1600,
+            "long": 2400
+        }.get(length, 1600)
 
     def _count_words(self, text):
         """Count words in text (works for multiple languages)"""
@@ -322,6 +326,8 @@ Generate a well-structured, professional summary following the exact format spec
         cleaned_lines = []
         
         for line in lines:
+            # Remove Markdown bold markers; the UI shows plain text
+            line = line.replace('**', '')
             # Remove any emojis or special characters
             line = re.sub(r'[^\x00-\x7F\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0980-\u09FF\u0A80-\u0AFF\u0C80-\u0CFF\u0D00-\u0D7F\u0A00-\u0A7F]+', '', line)
             # Remove multiple spaces
