@@ -1267,6 +1267,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE FUNCTIONALITY ==========
         const sidebar = document.getElementById('sidebar');
@@ -1667,11 +1668,11 @@
                     <div class="timeline-content">
                         <div class="timeline-title">
                             <i class="fas ${a.icon}" style="color: ${a.color}; margin-right: 8px;"></i>
-                            ${a.title}
+                            ${escapeHtml(a.title)}
                         </div>
-                        <div class="timeline-desc">${a.desc}</div>
+                        <div class="timeline-desc">${escapeHtml(a.desc)}</div>
                     </div>
-                    <span class="timeline-type">${a.type}</span>
+                    <span class="timeline-type">${escapeHtml(a.type)}</span>
                 </div>
             `).join('');
         }
@@ -1907,8 +1908,8 @@
                             </tr>
                             ${data.recentActivities.map(a => `
                                 <tr>
-                                    <td>${a.type}</td>
-                                    <td>${a.name}</td>
+                                    <td>${escapeHtml(a.type)}</td>
+                                    <td>${escapeHtml(a.name)}</td>
                                     <td>${a.date}</td>
                                 </tr>
                             `).join('')}
@@ -1973,8 +1974,8 @@
                         </tr>
                         ${data.recentActivities.map(a => `
                             <tr>
-                                <td>${a.type}</td>
-                                <td>${a.name}</td>
+                                <td>${escapeHtml(a.type)}</td>
+                                <td>${escapeHtml(a.name)}</td>
                                 <td>${a.date}</td>
                             </tr>
                         `).join('')}
@@ -2063,7 +2064,7 @@
             
             notification.innerHTML = `
                 <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i>
-                <span>${message}</span>
+                <span>${escapeHtml(message)}</span>
             `;
             
             document.body.appendChild(notification);

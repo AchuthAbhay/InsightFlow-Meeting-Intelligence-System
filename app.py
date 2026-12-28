@@ -954,6 +954,8 @@ def translate_batch():
             text = segment.get('text', '')
             if text:
                 result = translator.translate(text, 'auto', target_lang)
+                if not result.get('success'):
+                    return jsonify({"success": False, "error": result.get('error')}), 500
                 translated_segments.append({
                     'original': text,
                     'translated': result.get('translated_text', text),
@@ -1751,7 +1753,7 @@ def translate_text():
                 user_id=session['user_id'],
                 source_text=text,
                 translated_text=result['translated_text'],
-                source_lang=result['source_lang'],
+                source_lang=result['detected_lang'],
                 target_lang=result['target_lang'],
                 confidence=result.get('confidence', 0.9),
                 word_count=len(text.split())
@@ -1764,6 +1766,8 @@ def translate_text():
                 "success": True,
                 "translation": result["translated_text"],
                 "db_id": translation.id,
+                "source_lang": result["detected_lang"],
+                "target_lang": result["target_lang"],
                 "confidence": result.get("confidence"),
                 "metadata": result.get("metadata", {})
             })

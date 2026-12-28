@@ -1059,6 +1059,7 @@
 
     <div id="toastContainer" aria-live="polite"></div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // Sidebar Toggle
         const sidebar = document.getElementById('sidebar');
@@ -1720,8 +1721,8 @@
             historyList.innerHTML = recordings.map(rec => `
                 <div class="history-item${activeHistoryId === rec.id ? ' active' : ''}" onclick="loadRecording(${rec.id})">
                     <div class="history-title">
-                        <span>${rec.title || new Date(rec.timestamp).toLocaleString()}</span>
-                        <span style="font-size: 10px;">${rec.duration || '00:00'}</span>
+                        <span>${escapeHtml(rec.title || new Date(rec.timestamp).toLocaleString())}</span>
+                        <span style="font-size: 10px;">${escapeHtml(rec.duration || '00:00')}</span>
                     </div>
                     <div class="history-preview">${escapeHtml(rec.transcript_text ? rec.transcript_text.substring(0, 100) : 'No text')}...</div>
                     <div class="history-meta">
@@ -1831,14 +1832,10 @@
                     throw new Error(data.error || 'Translation failed');
                 }
             } catch (error) {
-                translationResult.innerHTML = `<div style="color: var(--accent-danger);"><i class="fas fa-exclamation-triangle"></i> Translation failed: ${error.message}</div>`;
+                translationResult.innerHTML = `<div style="color: var(--accent-danger);"><i class="fas fa-exclamation-triangle"></i> Translation failed: ${escapeHtml(error.message)}</div>`;
             }
         }
         
-        function escapeHtml(str) { 
-            if (!str) return ''; 
-            return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : m === '<' ? '&lt;' : '&gt;'); 
-        }
         
         function showNotification(msg, type) {
             const container = document.getElementById('toastContainer');

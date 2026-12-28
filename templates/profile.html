@@ -966,6 +966,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE ==========
         const sidebar = document.getElementById('sidebar');
@@ -1207,7 +1208,7 @@
             
             notification.innerHTML = `
                 <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i>
-                <span>${message}</span>
+                <span>${escapeHtml(message)}</span>
             `;
             
             document.body.appendChild(notification);

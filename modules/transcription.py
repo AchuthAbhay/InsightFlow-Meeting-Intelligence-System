@@ -219,9 +219,10 @@ class TranscriptionModule:
             utterances = data.get("utterances", [])
             
             if utterances:
-                for idx, u in enumerate(utterances):
+                for u in utterances:
                     segments.append({
-                        "speaker": f"Speaker {chr(65 + idx % 26)}",  # A, B, C...
+                        # AssemblyAI labels each speaker A, B, C...
+                        "speaker": f"Speaker {u.get('speaker') or 'A'}",
                         "text": u.get("text", "").strip(),
                         "start": u.get("start", 0),
                         "end": u.get("end", 0),

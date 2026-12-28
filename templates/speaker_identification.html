@@ -1747,6 +1747,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
     // ========== SIDEBAR TOGGLE FUNCTIONALITY ==========
     const sidebar = document.getElementById('sidebar');
@@ -1825,15 +1826,6 @@
     let detectedSpeakers = [];
 
     // ========== HELPER FUNCTIONS ==========
-    function escapeHtml(str) {
-        if (!str) return '';
-        return str.replace(/[&<>]/g, function(m) {
-            if (m === '&') return '&amp;';
-            if (m === '<') return '&lt;';
-            if (m === '>') return '&gt;';
-            return m;
-        });
-    }
 
     function formatDate(timestamp) {
         try {
@@ -1881,7 +1873,7 @@
         
         notification.innerHTML = `
             <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i>
-            <span>${message}</span>
+            <span>${escapeHtml(message)}</span>
         `;
         
         document.body.appendChild(notification);
@@ -1913,7 +1905,7 @@
                 
                 transcriptsList.forEach(t => {
                     const date = t.created_at ? new Date(t.created_at).toLocaleDateString() : '';
-                    options += `<option value="${t.id}">📝 ${escapeHtml(t.title || t.filename)} - ${t.language_name || t.language || 'English'} (${date})</option>`;
+                    options += `<option value="${t.id}">📝 ${escapeHtml(t.title || t.filename)} - ${escapeHtml(t.language_name || t.language || 'English')} (${date})</option>`;
                 });
                 
                 select.innerHTML = options;
@@ -1949,7 +1941,7 @@
                 const previewDiv = document.getElementById('transcriptPreview');
                 if (previewDiv) {
                     const title = currentTranscriptData.title || currentTranscriptData.filename;
-                    previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${escapeHtml(title)} (${currentTranscriptData.word_count || 0} words) - Language: ${currentTranscriptData.language_name || 'English'}`;
+                    previewDiv.innerHTML = `<i class="fas fa-check-circle" style="color: #10B981;"></i> Loaded: ${escapeHtml(title)} (${currentTranscriptData.word_count || 0} words) - Language: ${escapeHtml(currentTranscriptData.language_name || 'English')}`;
                     setTimeout(() => { 
                         if (previewDiv.innerHTML.includes('Loaded:')) {
                             previewDiv.innerHTML = '';

@@ -1429,6 +1429,7 @@
         </main>
     </div>
 
+    <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE FUNCTIONALITY ==========
         const sidebar = document.getElementById('sidebar');
@@ -1655,15 +1656,15 @@
             }
             
             filesList.innerHTML = filteredFiles.map(file => `
-                <div class="file-item ${selectedFile?.id === file.id ? 'selected' : ''}" onclick="selectFile('${file.id}')">
+                <div class="file-item ${selectedFile?.id === file.id ? 'selected' : ''}" onclick="selectFile('${escapeHtml(file.id)}')">
                     <div class="file-header">
                         <div class="file-icon" style="background: ${file.color}20; color: ${file.color};">
                             <i class="fas ${file.icon}"></i>
                         </div>
                         <div class="file-info">
                             <div class="file-name">
-                                ${file.name}
-                                <span class="file-type">${file.type}</span>
+                                ${escapeHtml(file.name)}
+                                <span class="file-type">${escapeHtml(file.type)}</span>
                             </div>
                             <div class="file-meta">
                                 <span><i class="fas fa-clock"></i> ${formatDate(file.timestamp)}</span>
@@ -1673,13 +1674,13 @@
                             </div>
                         </div>
                         <div class="file-actions">
-                            <button class="file-action-btn download" onclick="downloadFile('${file.id}', event)" title="Download">
+                            <button class="file-action-btn download" onclick="downloadFile('${escapeHtml(file.id)}', event)" title="Download">
                                 <i class="fas fa-download"></i>
                             </button>
-                            <button class="file-action-btn" onclick="renameFile('${file.id}', event)" title="Rename">
+                            <button class="file-action-btn" onclick="renameFile('${escapeHtml(file.id)}', event)" title="Rename">
                                 <i class="fas fa-edit"></i>
                             </button>
-                            <button class="file-action-btn delete" onclick="deleteFile('${file.id}', event)" title="Delete">
+                            <button class="file-action-btn delete" onclick="deleteFile('${escapeHtml(file.id)}', event)" title="Delete">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </div>
@@ -1741,7 +1742,7 @@
                 <div class="preview-card">
                     <div class="preview-title">
                         <i class="fas fa-file-alt" style="color: #6366F1;"></i>
-                        ${file.name}
+                        ${escapeHtml(file.name)}
                     </div>
                     
                     <div class="preview-meta-grid">
@@ -1768,9 +1769,9 @@
                             <div class="segment-item">
                                 <div class="segment-speaker">
                                     <i class="fas fa-user-circle"></i>
-                                    ${s.speaker || 'Unknown'}
+                                    ${escapeHtml(s.speaker || 'Unknown')}
                                 </div>
-                                <div class="segment-text">${s.text || ''}</div>
+                                <div class="segment-text">${escapeHtml(s.text || '')}</div>
                             </div>
                         `).join('')}
                         ${segments.length > 5 ? `
@@ -1791,7 +1792,7 @@
                 <div class="preview-card">
                     <div class="preview-title">
                         <i class="fas fa-compress-alt" style="color: #10B981;"></i>
-                        ${file.name}
+                        ${escapeHtml(file.name)}
                     </div>
                     
                     <div class="preview-meta-grid">
@@ -1801,21 +1802,21 @@
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Type</div>
-                            <div class="meta-value">${data.type || 'Summary'}</div>
+                            <div class="meta-value">${escapeHtml(data.type || 'Summary')}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Words</div>
-                            <div class="meta-value">${data.wordCount || 0}</div>
+                            <div class="meta-value">${escapeHtml(data.wordCount || 0)}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Read Time</div>
-                            <div class="meta-value">${data.readTime || '1 min'}</div>
+                            <div class="meta-value">${escapeHtml(data.readTime || '1 min')}</div>
                         </div>
                     </div>
                     
                     <div style="background: var(--bg-dark); border-radius: 12px; padding: 20px; border: 1px solid var(--border-light);">
                         <div style="white-space: pre-wrap; line-height: 1.8; color: var(--text-secondary);">
-                            ${data.content || 'No content available'}
+                            ${escapeHtml(data.content || 'No content available')}
                         </div>
                     </div>
                 </div>
@@ -1832,7 +1833,7 @@
                 <div class="preview-card">
                     <div class="preview-title">
                         <i class="fas fa-tasks" style="color: #F59E0B;"></i>
-                        ${file.name}
+                        ${escapeHtml(file.name)}
                     </div>
                     
                     <div class="preview-meta-grid">
@@ -1859,10 +1860,10 @@
                             <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border-light);">
                                 <div style="width: 8px; height: 8px; border-radius: 50%; background: ${t.completed ? 'var(--accent-success)' : t.priority === 'high' ? 'var(--accent-danger)' : t.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'};"></div>
                                 <div style="flex: 1;">
-                                    <div style="font-weight: 500; color: var(--text-primary); margin-bottom: 4px;">${t.title}</div>
+                                    <div style="font-weight: 500; color: var(--text-primary); margin-bottom: 4px;">${escapeHtml(t.title)}</div>
                                     <div style="font-size: 11px; color: var(--text-muted); display: flex; gap: 16px;">
-                                        <span><i class="fas fa-user"></i> ${t.assignee || 'Unassigned'}</span>
-                                        <span><i class="fas fa-calendar"></i> ${t.deadline || 'No deadline'}</span>
+                                        <span><i class="fas fa-user"></i> ${escapeHtml(t.assignee || 'Unassigned')}</span>
+                                        <span><i class="fas fa-calendar"></i> ${escapeHtml(t.deadline || 'No deadline')}</span>
                                     </div>
                                 </div>
                                 <span style="font-size: 11px; padding: 2px 8px; border-radius: 20px; background: ${t.completed ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)'}; color: ${t.completed ? 'var(--accent-success)' : 'var(--accent-warning)'};">
@@ -1886,7 +1887,7 @@
                 <div class="preview-card">
                     <div class="preview-title">
                         <i class="fas fa-file"></i>
-                        ${file.name}
+                        ${escapeHtml(file.name)}
                     </div>
                     
                     <div class="preview-meta-grid">
@@ -1896,7 +1897,7 @@
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Type</div>
-                            <div class="meta-value">${file.type}</div>
+                            <div class="meta-value">${escapeHtml(file.type)}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Size</div>
@@ -2023,10 +2024,10 @@
                     </div>
                     <div class="modal-field">
                         <label>New Name</label>
-                        <input type="text" id="newFileName" value="${file.name}" placeholder="Enter new name...">
+                        <input type="text" id="newFileName" value="${escapeHtml(file.name)}" placeholder="Enter new name...">
                     </div>
                     <div class="modal-actions">
-                        <button class="modal-btn primary" onclick="saveNewName('${id}')">Save</button>
+                        <button class="modal-btn primary" onclick="saveNewName('${escapeHtml(id)}')">Save</button>
                         <button class="modal-btn secondary" onclick="closeModal('renameModal')">Cancel</button>
                     </div>
                 </div>
@@ -2169,7 +2170,7 @@
             
             notification.innerHTML = `
                 <i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle'}"></i>
-                <span>${message}</span>
+                <span>${escapeHtml(message)}</span>
             `;
             
             document.body.appendChild(notification);
