@@ -110,8 +110,8 @@ class LiveTranscriptionModule:
                 'size': len(audio_data)
             })
             
-            # Update duration (rough estimate)
-            session['total_duration'] += len(audio_data) / 16000  # Assuming 16kHz sample rate
+            # 16 kHz mono, 2 bytes per sample
+            session['total_duration'] += len(audio_data) / 32000
             
             return {
                 "success": True,

@@ -1179,8 +1179,8 @@
             
             <div class="user-profile-mini">
                 <i class="fas fa-user-circle"></i>
-                <span>Harshada Godse</span>
-                <small>AI Analyst</small>
+                <span id="userName">Loading...</span>
+                <small id="userRole"></small>
             </div>
             
             <ul class="nav-menu">
@@ -1285,10 +1285,10 @@
                 <div class="header-right">
                     <div class="notifications">
                         <i class="fas fa-bell"></i>
-                        <span class="badge">3</span>
+                        <span class="badge" id="notificationBadge">0</span>
                     </div>
                     <div class="user-profile">
-                        <img src="https://ui-avatars.com/api/?name=Harshada+Godse&background=6366F1&color=fff" alt="Profile">
+                        <img src="https://ui-avatars.com/api/?name=User&background=6366F1&color=fff" alt="Profile" id="headerProfileImg">
                     </div>
                 </div>
             </header>
@@ -1357,9 +1357,6 @@
                         <div class="header-actions">
                             <button class="header-btn" onclick="refreshFiles()">
                                 <i class="fas fa-sync-alt"></i> Refresh
-                            </button>
-                            <button class="header-btn" onclick="clearAllFiles()">
-                                <i class="fas fa-trash"></i> Clear All
                             </button>
                         </div>
                     </div>
@@ -1430,6 +1427,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='user_header.js') }}"></script>
     <script>
         // ========== SIDEBAR TOGGLE FUNCTIONALITY ==========
         const sidebar = document.getElementById('sidebar');
@@ -1494,116 +1492,91 @@
         let searchTerm = '';
         let selectedFile = null;
 
-        // Load all data from localStorage
-        function loadAllFiles() {
-            allFiles = [];
-            
-            // Load transcripts
+        // Load everything the user has saved
+        async function loadAllFiles() {
+            let data;
             try {
-                const transcripts = JSON.parse(localStorage.getItem('transcripts')) || [];
-                transcripts.forEach(t => {
-                    allFiles.push({
-                        id: t.id || `transcript_${Date.now()}_${Math.random()}`,
-                        name: t.name || 'Untitled Transcript',
-                        type: 'transcript',
-                        fileType: 'json',
-                        size: JSON.stringify(t).length,
-                        timestamp: t.timestamp || new Date().toISOString(),
-                        data: t,
-                        icon: 'fa-file-alt',
-                        color: '#6366F1',
-                        segments: t.segments || (t.transcript?.segments || [])
-                    });
-                });
-            } catch (e) {
-                console.error('Error loading transcripts:', e);
+                data = await callApi('/api/history');
+            } catch (error) {
+                showNotification(`Could not load files: ${error.message}`, 'error');
+                return false;
             }
 
-            // Load summaries
-            try {
-                const summaries = JSON.parse(localStorage.getItem('summaries')) || [];
-                summaries.forEach(s => {
-                    allFiles.push({
-                        id: s.id || `summary_${Date.now()}_${Math.random()}`,
-                        name: s.title || 'Untitled Summary',
-                        type: 'summary',
-                        fileType: 'txt',
-                        size: s.content?.length || 0,
-                        timestamp: s.timestamp || new Date().toISOString(),
-                        data: s,
-                        icon: 'fa-compress-alt',
-                        color: '#10B981'
-                    });
-                });
-            } catch (e) {
-                console.error('Error loading summaries:', e);
-            }
+            const tasksByDay = {};
+            data.tasks.forEach(t => {
+                const day = new Date(t.created_at).toDateString();
+                (tasksByDay[day] = tasksByDay[day] || []).push(t);
+            });
 
-            // Load tasks
-            try {
-                const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
-                const taskGroups = {};
-                tasks.forEach(t => {
-                    const date = new Date(t.createdAt || Date.now()).toDateString();
-                    if (!taskGroups[date]) {
-                        taskGroups[date] = [];
-                    }
-                    taskGroups[date].push(t);
-                });
+            allFiles = [
+                ...data.transcripts.map(t => ({
+                    id: `transcript_${t.id}`,
+                    name: t.title,
+                    type: 'transcript',
+                    size: t.file_size,
+                    timestamp: t.created_at,
+                    data: t,
+                    icon: 'fa-file-alt',
+                    color: '#6366F1'
+                })),
+                ...data.summaries.map(s => ({
+                    id: `summary_${s.id}`,
+                    name: s.title,
+                    type: 'summary',
+                    size: new Blob([s.content]).size,
+                    timestamp: s.created_at,
+                    data: s,
+                    icon: 'fa-compress-alt',
+                    color: '#10B981'
+                })),
+                ...Object.entries(tasksByDay).map(([day, tasks]) => ({
+                    id: `tasks_${day}`,
+                    name: `Tasks - ${new Date(day).toLocaleDateString()}`,
+                    type: 'task',
+                    size: new Blob([JSON.stringify(tasks)]).size,
+                    timestamp: tasks[0].created_at,
+                    data: tasks,
+                    icon: 'fa-tasks',
+                    color: '#F59E0B'
+                }))
+            ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
-                Object.keys(taskGroups).forEach(date => {
-                    allFiles.push({
-                        id: `tasks_${date}_${Date.now()}`,
-                        name: `Tasks - ${new Date(date).toLocaleDateString()}`,
-                        type: 'task',
-                        fileType: 'json',
-                        size: JSON.stringify(taskGroups[date]).length,
-                        timestamp: new Date(date).toISOString(),
-                        data: taskGroups[date],
-                        icon: 'fa-tasks',
-                        color: '#F59E0B',
-                        taskCount: taskGroups[date].length
-                    });
-                });
-            } catch (e) {
-                console.error('Error loading tasks:', e);
-            }
-
-            // Sort by date (newest first)
-            allFiles.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-            
             updateStats();
             filterFiles();
+            return true;
+        }
+
+        // Call the server; throws an error with a readable message on failure
+        async function callApi(url, method = 'GET', body = null) {
+            const response = await fetch(url, {
+                method,
+                headers: body ? { 'Content-Type': 'application/json' } : {},
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!data.success) throw new Error(data.error || `server error ${response.status}`);
+            return data;
         }
 
         // Update statistics
         function updateStats() {
+            const transcripts = allFiles.filter(f => f.type === 'transcript');
+            const seconds = transcripts.reduce((sum, f) => sum + f.data.duration, 0);
+
             totalFiles.textContent = allFiles.length;
-            
-            const audioFiles = allFiles.filter(f => f.type === 'audio').length;
-            const transcriptFiles = allFiles.filter(f => f.type === 'transcript').length;
-            
-            audioCount.textContent = audioFiles;
-            transcriptCount.textContent = transcriptFiles;
-            
-            // Calculate total hours (rough estimate based on word count)
-            let totalWords = 0;
-            allFiles.forEach(f => {
-                if (f.type === 'transcript' && f.segments) {
-                    f.segments.forEach(s => {
-                        totalWords += s.text?.split(' ').length || 0;
-                    });
-                }
-            });
-            const hours = Math.round(totalWords / 9000 * 10) / 10; // ~150 words per minute
-            totalHours.textContent = hours;
+            audioCount.textContent = transcripts.filter(f => f.data.has_audio).length;
+            transcriptCount.textContent = transcripts.length;
+            totalHours.textContent = Math.round(seconds / 3600 * 10) / 10;
         }
 
         // Filter files by type and search
         function filterFiles() {
             filteredFiles = allFiles.filter(file => {
                 // Type filter
-                if (currentFilter !== 'all' && file.type !== currentFilter) {
+                if (currentFilter === 'audio') {
+                    // Audio is stored with its transcript
+                    if (!file.data.has_audio) return false;
+                } else if (currentFilter !== 'all' && file.type !== currentFilter) {
                     return false;
                 }
                 
@@ -1656,7 +1629,7 @@
             }
             
             filesList.innerHTML = filteredFiles.map(file => `
-                <div class="file-item ${selectedFile?.id === file.id ? 'selected' : ''}" onclick="selectFile('${escapeHtml(file.id)}')">
+                <div class="file-item ${selectedFile?.id === file.id ? 'selected' : ''}" onclick="selectFile('${escapeHtml(file.id)}', this)">
                     <div class="file-header">
                         <div class="file-icon" style="background: ${file.color}20; color: ${file.color};">
                             <i class="fas ${file.icon}"></i>
@@ -1668,18 +1641,18 @@
                             </div>
                             <div class="file-meta">
                                 <span><i class="fas fa-clock"></i> ${formatDate(file.timestamp)}</span>
-                                <span><i class="fas fa-file"></i> ${formatSize(file.size)}</span>
-                                ${file.type === 'task' ? `<span><i class="fas fa-list-check"></i> ${file.taskCount || 0} tasks</span>` : ''}
-                                ${file.type === 'transcript' && file.segments ? `<span><i class="fas fa-users"></i> ${file.segments.length} segments</span>` : ''}
+                                ${file.size ? `<span><i class="fas fa-file"></i> ${formatSize(file.size)}</span>` : ''}
+                                ${file.type === 'task' ? `<span><i class="fas fa-list-check"></i> ${file.data.length} tasks</span>` : ''}
+                                ${file.type === 'transcript' ? `<span><i class="fas fa-users"></i> ${file.data.segment_count} segments</span>` : ''}
                             </div>
                         </div>
                         <div class="file-actions">
                             <button class="file-action-btn download" onclick="downloadFile('${escapeHtml(file.id)}', event)" title="Download">
                                 <i class="fas fa-download"></i>
                             </button>
-                            <button class="file-action-btn" onclick="renameFile('${escapeHtml(file.id)}', event)" title="Rename">
+                            ${file.type === 'task' ? '' : `<button class="file-action-btn" onclick="renameFile('${escapeHtml(file.id)}', event)" title="Rename">
                                 <i class="fas fa-edit"></i>
-                            </button>
+                            </button>`}
                             <button class="file-action-btn delete" onclick="deleteFile('${escapeHtml(file.id)}', event)" title="Delete">
                                 <i class="fas fa-trash"></i>
                             </button>
@@ -1690,7 +1663,7 @@
         }
 
         // Select file
-        function selectFile(id) {
+        async function selectFile(id, element) {
             selectedFile = filteredFiles.find(f => f.id === id);
             if (!selectedFile) return;
             
@@ -1698,14 +1671,50 @@
             document.querySelectorAll('.file-item').forEach(item => {
                 item.classList.remove('selected');
             });
-            event.currentTarget.classList.add('selected');
+            element.classList.add('selected');
             
             // Enable buttons
             downloadBtn.disabled = false;
             deleteBtn.disabled = false;
             
-            // Render preview
-            renderPreview();
+            // The list leaves out transcript text, so fetch it on first use
+            const file = selectedFile;
+            if (file.type === 'transcript') {
+                previewContent.innerHTML = '<div class="preview-placeholder"><p>Loading...</p></div>';
+                try {
+                    await loadTranscriptText(file);
+                } catch (error) {
+                    if (selectedFile === file) {
+                        previewContent.innerHTML = `<div class="preview-placeholder"><p>Could not load this file: ${escapeHtml(error.message)}</p></div>`;
+                    }
+                    return;
+                }
+            }
+
+            if (selectedFile === file) renderPreview();
+        }
+
+        // Add the full transcript to a file entry
+        async function loadTranscriptText(file) {
+            if (file.full) return;
+            file.full = (await callApi(`/api/transcripts/${file.data.id}`)).transcript;
+        }
+
+        // Transcript segments, using the names given on the Speaker page
+        function getSegments(file) {
+            const names = file.full.speaker_mapping;
+            return (file.full.full_data?.segments || []).map(s => ({
+                ...s,
+                speaker: names[s.speaker] || s.speaker
+            }));
+        }
+
+        // Format seconds as 1h 2m 3s
+        function formatDuration(seconds) {
+            const total = Math.round(seconds);
+            const h = Math.floor(total / 3600);
+            const m = Math.floor(total % 3600 / 60);
+            return [h && `${h}h`, m && `${m}m`, `${total % 60}s`].filter(Boolean).join(' ');
         }
 
         // Render preview based on file type
@@ -1725,8 +1734,6 @@
                 case 'task':
                     previewHtml = renderTaskPreview(file);
                     break;
-                default:
-                    previewHtml = renderGenericPreview(file);
             }
             
             previewContent.innerHTML = previewHtml;
@@ -1734,9 +1741,7 @@
 
         // Render transcript preview
         function renderTranscriptPreview(file) {
-            const segments = file.segments || [];
-            const wordCount = segments.reduce((sum, s) => sum + (s.text?.split(' ').length || 0), 0);
-            const duration = Math.ceil(wordCount / 150); // minutes
+            const segments = getSegments(file);
             
             return `
                 <div class="preview-card">
@@ -1752,18 +1757,19 @@
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Duration</div>
-                            <div class="meta-value">${duration} minutes</div>
+                            <div class="meta-value">${formatDuration(file.data.duration)}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Speakers</div>
-                            <div class="meta-value">${new Set(segments.map(s => s.speaker)).size}</div>
+                            <div class="meta-value">${file.data.speaker_count}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Words</div>
-                            <div class="meta-value">${wordCount}</div>
+                            <div class="meta-value">${file.data.word_count}</div>
                         </div>
                     </div>
                     
+                    ${file.data.has_audio ? `<audio controls preload="none" src="/api/transcripts/${file.data.id}/audio" style="width: 100%; margin-bottom: 16px;"></audio>` : ''}
                     <div class="preview-segments">
                         ${segments.slice(0, 5).map(s => `
                             <div class="segment-item">
@@ -1806,11 +1812,11 @@
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Words</div>
-                            <div class="meta-value">${escapeHtml(data.wordCount || 0)}</div>
+                            <div class="meta-value">${data.word_count}</div>
                         </div>
                         <div class="preview-meta-item">
                             <div class="meta-label">Read Time</div>
-                            <div class="meta-value">${escapeHtml(data.readTime || '1 min')}</div>
+                            <div class="meta-value">${Math.max(1, Math.round(data.word_count / 200))} min</div>
                         </div>
                     </div>
                     
@@ -1826,8 +1832,8 @@
         // Render task preview
         function renderTaskPreview(file) {
             const tasks = file.data || [];
-            const pending = tasks.filter(t => !t.completed).length;
-            const completed = tasks.filter(t => t.completed).length;
+            const pending = tasks.filter(t => t.status !== 'completed').length;
+            const completed = tasks.filter(t => t.status === 'completed').length;
             
             return `
                 <div class="preview-card">
@@ -1858,7 +1864,7 @@
                     <div style="background: var(--bg-dark); border-radius: 12px; padding: 16px; border: 1px solid var(--border-light);">
                         ${tasks.slice(0, 5).map(t => `
                             <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border-light);">
-                                <div style="width: 8px; height: 8px; border-radius: 50%; background: ${t.completed ? 'var(--accent-success)' : t.priority === 'high' ? 'var(--accent-danger)' : t.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'};"></div>
+                                <div style="width: 8px; height: 8px; border-radius: 50%; background: ${t.status === 'completed' ? 'var(--accent-success)' : t.priority === 'high' ? 'var(--accent-danger)' : t.priority === 'medium' ? 'var(--accent-warning)' : 'var(--accent-success)'};"></div>
                                 <div style="flex: 1;">
                                     <div style="font-weight: 500; color: var(--text-primary); margin-bottom: 4px;">${escapeHtml(t.title)}</div>
                                     <div style="font-size: 11px; color: var(--text-muted); display: flex; gap: 16px;">
@@ -1866,8 +1872,8 @@
                                         <span><i class="fas fa-calendar"></i> ${escapeHtml(t.deadline || 'No deadline')}</span>
                                     </div>
                                 </div>
-                                <span style="font-size: 11px; padding: 2px 8px; border-radius: 20px; background: ${t.completed ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)'}; color: ${t.completed ? 'var(--accent-success)' : 'var(--accent-warning)'};">
-                                    ${t.completed ? 'Done' : 'Pending'}
+                                <span style="font-size: 11px; padding: 2px 8px; border-radius: 20px; background: ${t.status === 'completed' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)'}; color: ${t.status === 'completed' ? 'var(--accent-success)' : 'var(--accent-warning)'};">
+                                    ${t.status === 'completed' ? 'Done' : 'Pending'}
                                 </span>
                             </div>
                         `).join('')}
@@ -1881,64 +1887,37 @@
             `;
         }
 
-        // Render generic preview
-        function renderGenericPreview(file) {
-            return `
-                <div class="preview-card">
-                    <div class="preview-title">
-                        <i class="fas fa-file"></i>
-                        ${escapeHtml(file.name)}
-                    </div>
-                    
-                    <div class="preview-meta-grid">
-                        <div class="preview-meta-item">
-                            <div class="meta-label">Created</div>
-                            <div class="meta-value">${new Date(file.timestamp).toLocaleString()}</div>
-                        </div>
-                        <div class="preview-meta-item">
-                            <div class="meta-label">Type</div>
-                            <div class="meta-value">${escapeHtml(file.type)}</div>
-                        </div>
-                        <div class="preview-meta-item">
-                            <div class="meta-label">Size</div>
-                            <div class="meta-value">${formatSize(file.size)}</div>
-                        </div>
-                    </div>
-                    
-                    <div style="background: var(--bg-dark); border-radius: 12px; padding: 20px; text-align: center; color: var(--text-muted);">
-                        <i class="fas fa-file" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
-                        <p>Preview not available for this file type</p>
-                    </div>
-                </div>
-            `;
-        }
-
         // Download file
-        function downloadFile(id, event) {
+        async function downloadFile(id, event) {
             if (event) event.stopPropagation();
             
             const file = allFiles.find(f => f.id === id);
             if (!file) return;
             
             let content = '';
-            let filename = file.name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            let filename = file.name.replace(/[^\p{L}\p{M}\p{N}]/gu, '_').toLowerCase();
             
             switch(file.type) {
                 case 'transcript':
-                    content = JSON.stringify(file.data, null, 2);
-                    filename += '.json';
+                    try {
+                        await loadTranscriptText(file);
+                    } catch (error) {
+                        showNotification(`Download failed: ${error.message}`, 'error');
+                        return;
+                    }
+                    content = getSegments(file)
+                        .map(s => s.speaker ? `${s.speaker}: ${s.text || ''}` : s.text || '')
+                        .join('\n\n');
+                    filename += '.txt';
                     break;
                 case 'summary':
-                    content = file.data.content || '';
+                    content = file.data.content;
                     filename += '.txt';
                     break;
                 case 'task':
                     content = JSON.stringify(file.data, null, 2);
                     filename += '.json';
                     break;
-                default:
-                    content = 'No content available';
-                    filename += '.txt';
             }
             
             const blob = new Blob([content], { type: 'text/plain' });
@@ -1955,54 +1934,52 @@
         }
 
         // Delete file
-        function deleteFile(id, event) {
+        async function deleteFile(id, event) {
             if (event) event.stopPropagation();
-            
-            if (!confirm('Are you sure you want to delete this file?')) return;
             
             const file = allFiles.find(f => f.id === id);
             if (!file) return;
             
-            // Remove from appropriate storage
-            switch(file.type) {
-                case 'transcript':
-                    const transcripts = JSON.parse(localStorage.getItem('transcripts')) || [];
-                    const newTranscripts = transcripts.filter(t => t.id !== file.data.id);
-                    localStorage.setItem('transcripts', JSON.stringify(newTranscripts));
-                    break;
-                case 'summary':
-                    const summaries = JSON.parse(localStorage.getItem('summaries')) || [];
-                    const newSummaries = summaries.filter(s => s.id !== file.data.id);
-                    localStorage.setItem('summaries', JSON.stringify(newSummaries));
-                    break;
-                case 'task':
-                    // Tasks are grouped by date, so we need to remove individual tasks
-                    const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
-                    // For task files, file.data is an array of tasks for that date
-                    // We need to remove those specific tasks
-                    const taskIds = file.data.map(t => t.id);
-                    const newTasks = tasks.filter(t => !taskIds.includes(t.id));
-                    localStorage.setItem('tasks', JSON.stringify(newTasks));
-                    break;
+            const what = file.type === 'task'
+                ? `all ${file.data.length} tasks in "${file.name}"`
+                : `"${file.name}"${file.data.has_audio ? ' and its audio' : ''}`;
+            if (!confirm(`Permanently delete ${what}? This cannot be undone.`)) return;
+            
+            try {
+                if (file.type === 'task') {
+                    for (const task of file.data) {
+                        await callApi(`/api/tasks/${task.id}`, 'DELETE');
+                    }
+                } else {
+                    await callApi(apiUrl(file), 'DELETE');
+                }
+                showNotification('File deleted successfully', 'success');
+            } catch (error) {
+                showNotification(`Delete failed: ${error.message}`, 'error');
             }
             
-            // Reload files
-            loadAllFiles();
-            
-            // Clear selection if current file was deleted
-            if (selectedFile?.id === id) {
-                selectedFile = null;
-                downloadBtn.disabled = true;
-                deleteBtn.disabled = true;
-                previewContent.innerHTML = `
-                    <div class="preview-placeholder">
-                        <i class="fas fa-file-circle-plus"></i>
-                        <p>Select a file to preview its contents</p>
-                    </div>
-                `;
-            }
-            
-            showNotification('File deleted successfully', 'success');
+            await reloadFiles();
+        }
+
+        // Server address of a transcript or summary
+        function apiUrl(file) {
+            return file.type === 'transcript'
+                ? `/api/transcripts/${file.data.id}`
+                : `/api/summaries/${file.data.id}`;
+        }
+
+        // Reload the list and clear the preview
+        async function reloadFiles() {
+            selectedFile = null;
+            downloadBtn.disabled = true;
+            deleteBtn.disabled = true;
+            previewContent.innerHTML = `
+                <div class="preview-placeholder">
+                    <i class="fas fa-file-circle-plus"></i>
+                    <p>Select a file to preview its contents</p>
+                </div>
+            `;
+            return loadAllFiles();
         }
 
         // Rename file
@@ -2037,7 +2014,7 @@
         }
 
         // Save new name
-        function saveNewName(id) {
+        async function saveNewName(id) {
             const newName = document.getElementById('newFileName')?.value.trim();
             if (!newName) {
                 showNotification('Please enter a name', 'error');
@@ -2047,29 +2024,16 @@
             const file = allFiles.find(f => f.id === id);
             if (!file) return;
             
-            // Update in appropriate storage
-            switch(file.type) {
-                case 'transcript':
-                    const transcripts = JSON.parse(localStorage.getItem('transcripts')) || [];
-                    const transcript = transcripts.find(t => t.id === file.data.id);
-                    if (transcript) {
-                        transcript.name = newName;
-                        localStorage.setItem('transcripts', JSON.stringify(transcripts));
-                    }
-                    break;
-                case 'summary':
-                    const summaries = JSON.parse(localStorage.getItem('summaries')) || [];
-                    const summary = summaries.find(s => s.id === file.data.id);
-                    if (summary) {
-                        summary.title = newName;
-                        localStorage.setItem('summaries', JSON.stringify(summaries));
-                    }
-                    break;
+            try {
+                await callApi(apiUrl(file), 'PUT', { title: newName });
+            } catch (error) {
+                showNotification(`Rename failed: ${error.message}`, 'error');
+                return;
             }
             
             file.name = newName;
             renderFiles();
-            if (selectedFile?.id === id) {
+            if (selectedFile?.id === id && (file.type !== 'transcript' || file.full)) {
                 renderPreview();
             }
             
@@ -2092,31 +2056,8 @@
         }
 
         // Refresh files
-        function refreshFiles() {
-            loadAllFiles();
-            showNotification('Files refreshed', 'success');
-        }
-
-        // Clear all files
-        function clearAllFiles() {
-            if (!confirm('Are you sure you want to delete ALL files? This action cannot be undone.')) return;
-            
-            localStorage.removeItem('transcripts');
-            localStorage.removeItem('summaries');
-            localStorage.removeItem('tasks');
-            
-            loadAllFiles();
-            selectedFile = null;
-            downloadBtn.disabled = true;
-            deleteBtn.disabled = true;
-            previewContent.innerHTML = `
-                <div class="preview-placeholder">
-                    <i class="fas fa-file-circle-plus"></i>
-                    <p>Select a file to preview its contents</p>
-                </div>
-            `;
-            
-            showNotification('All files cleared', 'success');
+        async function refreshFiles() {
+            if (await reloadFiles()) showNotification('Files refreshed', 'success');
         }
 
         // Format date
@@ -2124,7 +2065,8 @@
             try {
                 const date = new Date(timestamp);
                 const now = new Date();
-                const diffDays = Math.ceil(Math.abs(now - date) / (1000 * 60 * 60 * 24));
+                const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+                const diffDays = Math.round((midnight(now) - midnight(date)) / (1000 * 60 * 60 * 24));
                 
                 if (diffDays === 0) return 'Today';
                 if (diffDays === 1) return 'Yesterday';
@@ -2193,6 +2135,11 @@
         document.addEventListener('DOMContentLoaded', () => {
             loadAllFiles();
             
+            // The dashboard links here with ?type=transcripts
+            if (new URLSearchParams(window.location.search).get('type') === 'transcripts') {
+                filterByType('transcript');
+            }
+            
             // Make functions globally available
             window.filterByType = filterByType;
             window.downloadFile = downloadFile;
@@ -2202,7 +2149,6 @@
             window.downloadCurrentFile = downloadCurrentFile;
             window.deleteCurrentFile = deleteCurrentFile;
             window.refreshFiles = refreshFiles;
-            window.clearAllFiles = clearAllFiles;
             window.saveNewName = saveNewName;
             window.closeModal = closeModal;
         });

@@ -756,45 +756,6 @@
             color: var(--accent-primary);
         }
 
-        .match-badge {
-            padding: 4px 12px;
-            background: var(--bg-dark);
-            border-radius: 30px;
-            color: var(--accent-primary);
-            font-size: 12px;
-            font-weight: 600;
-            border: 1px solid var(--border-light);
-        }
-
-        /* Voice Print */
-        .print-grid {
-            display: flex;
-            gap: 4px;
-            height: 100px;
-            align-items: flex-end;
-        }
-
-        .print-column {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-end;
-            height: 100%;
-            gap: 2px;
-        }
-
-        .print-cell {
-            width: 100%;
-            background: var(--gradient-primary);
-            border-radius: 2px;
-            opacity: 0.7;
-            transition: opacity 0.2s ease;
-        }
-
-        .print-cell:hover {
-            opacity: 1;
-        }
-
         /* Timeline */
         .timeline-header {
             display: flex;
@@ -823,20 +784,16 @@
         }
 
         .timeline-grid {
-            display: flex;
-            align-items: center;
+            position: relative;
             height: 70px;
-            gap: 2px;
             margin-bottom: 8px;
         }
 
         .timeline-block {
-            flex: 1;
             height: 100%;
             border-radius: 3px;
             transition: transform 0.2s ease;
-            cursor: pointer;
-            position: relative;
+            position: absolute;
         }
 
         .timeline-block:hover {
@@ -1417,8 +1374,8 @@
             
             <div class="user-profile-mini">
                 <i class="fas fa-user-circle"></i>
-                <span>Harshada Godse</span>
-                <small>AI Analyst</small>
+                <span id="userName">Loading...</span>
+                <small id="userRole"></small>
             </div>
             
             <ul class="nav-menu">
@@ -1523,10 +1480,10 @@
                 <div class="header-right">
                     <div class="notifications">
                         <i class="fas fa-bell"></i>
-                        <span class="badge">3</span>
+                        <span class="badge" id="notificationBadge">0</span>
                     </div>
                     <div class="user-profile">
-                        <img src="https://ui-avatars.com/api/?name=Harshada+Godse&background=6366F1&color=fff" alt="Profile">
+                        <img src="https://ui-avatars.com/api/?name=User&background=6366F1&color=fff" alt="Profile" id="headerProfileImg">
                     </div>
                 </div>
             </header>
@@ -1551,8 +1508,8 @@
                         <i class="fas fa-microphone"></i>
                     </div>
                     <div class="stat-info">
-                        <h3>Sessions</h3>
-                        <div class="stat-number" id="totalSessions">0</div>
+                        <h3>Segments</h3>
+                        <div class="stat-number" id="totalSegments">0</div>
                         <div class="stat-desc">
                             <i class="fas fa-clock"></i> Processed
                         </div>
@@ -1567,7 +1524,7 @@
                         <h3>Avg. Confidence</h3>
                         <div class="stat-number" id="avgConfidence">0%</div>
                         <div class="stat-desc">
-                            <i class="fas fa-chart-line"></i> Accuracy
+                            <i class="fas fa-chart-line"></i> Transcription
                         </div>
                     </div>
                 </div>
@@ -1578,9 +1535,9 @@
                     </div>
                     <div class="stat-info">
                         <h3>Total Talk Time</h3>
-                        <div class="stat-number" id="totalTalkTime">0h</div>
+                        <div class="stat-number" id="totalTalkTime">0s</div>
                         <div class="stat-desc">
-                            <i class="fas fa-hourglass"></i> All time
+                            <i class="fas fa-hourglass"></i> In this transcript
                         </div>
                     </div>
                 </div>
@@ -1628,31 +1585,10 @@
                             <i class="fas fa-microphone-alt"></i>
                             Identify Speakers
                         </button>
-
-                        <!-- Progress Section -->
-                        <div class="progress-container" id="progressSection" style="display: none;">
-                            <div class="progress-status">
-                                <i class="fas fa-circle-notch fa-spin"></i>
-                                <span id="progressStatus">Analyzing speakers...</span>
-                            </div>
-                            <div class="progress-bar-bg">
-                                <div class="progress-bar-fill" id="progressBar" style="width: 0%"></div>
-                            </div>
-                            <div class="progress-percent" id="progressPercentage">0%</div>
-                        </div>
                     </div>
 
                     <!-- Scrollable Analysis Content -->
                     <div class="analysis-content" id="analysisContent" style="display: none;">
-                        <!-- Voice Print Card -->
-                        <div class="analysis-card">
-                            <div class="card-title">
-                                <h3><i class="fas fa-fingerprint"></i> Voice Print Pattern</h3>
-                                <span class="match-badge" id="matchScore">0%</span>
-                            </div>
-                            <div class="print-grid" id="voicePrint"></div>
-                        </div>
-
                         <!-- Timeline Card -->
                         <div class="analysis-card">
                             <div class="card-title">
@@ -1662,14 +1598,7 @@
                                 <div class="timeline-legend" id="timelineLegend"></div>
                             </div>
                             <div class="timeline-grid" id="timelineGrid"></div>
-                            <div class="timeline-labels">
-                                <span>00:00</span>
-                                <span>01:00</span>
-                                <span>02:00</span>
-                                <span>03:00</span>
-                                <span>04:00</span>
-                                <span>05:00</span>
-                            </div>
+                            <div class="timeline-labels" id="timelineLabels"></div>
                         </div>
 
                         <!-- Distribution Card -->
@@ -1691,24 +1620,24 @@
                             <div class="details-table">
                                 <table>
                                     <tr>
-                                        <td>Average Speaking Time</td>
-                                        <td id="avgSpeakingTime">0.0 min</td>
+                                        <td>Total Speaking Time</td>
+                                        <td id="speakingTime"></td>
                                     </tr>
                                     <tr>
-                                        <td>Sentiment</td>
-                                        <td id="speakerSentiment">Neutral</td>
+                                        <td>Average Turn Length</td>
+                                        <td id="avgTurnLength"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Longest Turn</td>
+                                        <td id="longestTurn"></td>
                                     </tr>
                                     <tr>
                                         <td>Words per Minute</td>
-                                        <td id="wordsPerMinute">0</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Interruptions</td>
-                                        <td id="interruptions">0</td>
+                                        <td id="wordsPerMinute"></td>
                                     </tr>
                                     <tr>
                                         <td>Questions Asked</td>
-                                        <td id="questionsAsked">0</td>
+                                        <td id="questionsAsked"></td>
                                     </tr>
                                 </table>
                             </div>
@@ -1748,6 +1677,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='escape_html.js') }}"></script>
+    <script src="{{ url_for('static', filename='user_header.js') }}"></script>
     <script>
     // ========== SIDEBAR TOGGLE FUNCTIONALITY ==========
     const sidebar = document.getElementById('sidebar');
@@ -1795,53 +1725,40 @@
     // DOM Elements
     const transcriptSelect = document.getElementById('transcriptSelect');
     const analyzeBtn = document.getElementById('analyzeBtn');
-    const progressSection = document.getElementById('progressSection');
-    const progressStatus = document.getElementById('progressStatus');
-    const progressBar = document.getElementById('progressBar');
-    const progressPercentage = document.getElementById('progressPercentage');
     const speakersGrid = document.getElementById('speakersGrid');
     const speakersCount = document.getElementById('speakersCount');
     const analysisContent = document.getElementById('analysisContent');
-    const matchScore = document.getElementById('matchScore');
-    const voicePrint = document.getElementById('voicePrint');
     const timelineGrid = document.getElementById('timelineGrid');
     const timelineLegend = document.getElementById('timelineLegend');
+    const timelineLabels = document.getElementById('timelineLabels');
     const pieChart = document.getElementById('pieChart');
     const distributionList = document.getElementById('distributionList');
-    const avgSpeakingTime = document.getElementById('avgSpeakingTime');
-    const speakerSentiment = document.getElementById('speakerSentiment');
+    const speakingTime = document.getElementById('speakingTime');
+    const avgTurnLength = document.getElementById('avgTurnLength');
+    const longestTurn = document.getElementById('longestTurn');
     const wordsPerMinute = document.getElementById('wordsPerMinute');
-    const interruptions = document.getElementById('interruptions');
     const questionsAsked = document.getElementById('questionsAsked');
     const totalSpeakers = document.getElementById('totalSpeakers');
-    const totalSessions = document.getElementById('totalSessions');
+    const totalSegments = document.getElementById('totalSegments');
     const avgConfidence = document.getElementById('avgConfidence');
     const totalTalkTime = document.getElementById('totalTalkTime');
 
     let transcriptsList = [];
-    let speakerCustomNames = JSON.parse(localStorage.getItem('speakerCustomNames')) || {};
     let currentInputMode = 'transcript';
     let selectedSpeakerId = null;
     let currentTranscriptData = null;
     let detectedSpeakers = [];
+    let analyzedTranscript = null; // the transcript detectedSpeakers came from
+
+    const speakerColors = [
+        'var(--accent-primary)',
+        'var(--accent-success)',
+        'var(--accent-warning)',
+        'var(--accent-danger)',
+        'var(--accent-secondary)'
+    ];
 
     // ========== HELPER FUNCTIONS ==========
-
-    function formatDate(timestamp) {
-        try {
-            if (!timestamp) return 'Unknown';
-            const date = new Date(timestamp);
-            const now = new Date();
-            const diffDays = Math.ceil(Math.abs(now - date) / (1000 * 60 * 60 * 24));
-            
-            if (diffDays === 0) return 'Today';
-            if (diffDays === 1) return 'Yesterday';
-            if (diffDays < 7) return `${diffDays} days ago`;
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        } catch (e) {
-            return 'Unknown date';
-        }
-    }
 
     function formatTime(ms) {
         if (!ms) return '00:00';
@@ -1849,6 +1766,21 @@
         const minutes = Math.floor(seconds / 60);
         const remainingSeconds = seconds % 60;
         return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+    }
+
+    // Format milliseconds as 1m 5s; speakers in live transcripts have no timing
+    function formatDuration(ms) {
+        if (!ms) return 'N/A';
+        const seconds = Math.round(ms / 1000);
+        return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    }
+
+    function formatPercent(value) {
+        return value === null ? 'N/A' : `${value}%`;
+    }
+
+    function average(values) {
+        return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
     }
 
     function showNotification(message, type = 'success') {
@@ -1884,12 +1816,6 @@
         }, 3000);
     }
 
-    function updateProgress(percent, status) {
-        if (progressBar) progressBar.style.width = `${percent}%`;
-        if (progressPercentage) progressPercentage.textContent = `${percent}%`;
-        if (progressStatus) progressStatus.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i><span>${status}</span>`;
-    }
-
     // ========== LOAD TRANSCRIPTS FROM BACKEND ==========
     async function loadTranscripts() {
         try {
@@ -1904,7 +1830,7 @@
                 let options = '<option value="">Choose a transcript...</option>';
                 
                 transcriptsList.forEach(t => {
-                    const date = t.created_at ? new Date(t.created_at).toLocaleDateString() : '';
+                    const date = t.created_at ? new Date(t.created_at + 'Z').toLocaleDateString() : '';
                     options += `<option value="${t.id}">📝 ${escapeHtml(t.title || t.filename)} - ${escapeHtml(t.language_name || t.language || 'English')} (${date})</option>`;
                 });
                 
@@ -1927,12 +1853,15 @@
         const select = document.getElementById('transcriptSelect');
         const selectedId = select.value;
         
+        currentTranscriptData = null;
         if (!selectedId) return;
         
         try {
             showNotification('Loading transcript details...', 'info');
             const response = await fetch(`/api/transcripts/${selectedId}`);
             const data = await response.json();
+            
+            if (select.value !== selectedId) return; // another one was picked meanwhile
             
             if (data.success && data.transcript) {
                 currentTranscriptData = data.transcript;
@@ -1984,113 +1913,59 @@
                 return;
             }
             
-            // Get segments from transcript data
-            let segments = [];
-            
-            // Check different possible structures
-            if (currentTranscriptData.full_data && currentTranscriptData.full_data.segments) {
-                segments = currentTranscriptData.full_data.segments;
-                console.log('Found segments in full_data.segments:', segments.length);
-            } else if (currentTranscriptData.full_data && currentTranscriptData.full_data.utterances) {
-                segments = currentTranscriptData.full_data.utterances;
-                console.log('Found segments in full_data.utterances:', segments.length);
-            } else if (currentTranscriptData.segments) {
-                segments = currentTranscriptData.segments;
-                console.log('Found segments in segments:', segments.length);
-            } else if (currentTranscriptData.transcript_data && currentTranscriptData.transcript_data.segments) {
-                segments = currentTranscriptData.transcript_data.segments;
-                console.log('Found segments in transcript_data.segments:', segments.length);
-            }
+            const segments = currentTranscriptData.full_data?.segments || [];
             
             if (segments.length === 0) {
                 showNotification('No speaker segments found in this transcript. The transcript may not have speaker diarization data.', 'error');
                 return;
             }
             
-            processSpeakerSegments(segments);
+            processSpeakerSegments(currentTranscriptData, segments);
         } else {
             showNotification('Live recording feature coming soon!', 'info');
         }
     }
 
     // ========== PROCESS SPEAKER SEGMENTS ==========
-    function processSpeakerSegments(segments) {
-        if (progressSection) progressSection.style.display = 'block';
-        if (analyzeBtn) analyzeBtn.disabled = true;
+    function processSpeakerSegments(transcript, segments) {
+        const names = transcript.speaker_mapping || {};
+        // Caption-based transcripts store a fixed guess, not a measured confidence
+        const hasConfidence = transcript.full_data.metadata?.source !== 'youtube_captions';
+        const segmentsBySpeaker = new Map();
         
-        let progress = 0;
-        const interval = setInterval(() => {
-            progress += 10;
-            if (progress <= 90) {
-                updateProgress(progress, 'Analyzing speakers...');
-            }
-        }, 300);
-
-        setTimeout(() => {
-            clearInterval(interval);
+        segments.forEach(segment => {
+            const speaker = segment.speaker || 'Unknown';
+            if (!segmentsBySpeaker.has(speaker)) segmentsBySpeaker.set(speaker, []);
+            segmentsBySpeaker.get(speaker).push(segment);
+        });
+        
+        analyzedTranscript = transcript;
+        detectedSpeakers = [...segmentsBySpeaker].map(([originalId, own], index) => {
+            const text = own.map(s => s.text || '').join(' ');
+            const turns = own.map(s => (s.end || 0) - (s.start || 0)).filter(ms => ms > 0);
+            const confidence = hasConfidence
+                ? average(own.map(s => s.confidence).filter(c => typeof c === 'number'))
+                : null;
             
-            // Extract unique speakers from segments
-            const speakerMap = new Map();
-            
-            segments.forEach(segment => {
-                let speaker = segment.speaker || 'Unknown';
-                
-                // Use custom name if available
-                if (speakerCustomNames[speaker]) {
-                    speaker = speakerCustomNames[speaker];
-                }
-                
-                if (!speakerMap.has(speaker)) {
-                    const segmentCount = segments.filter(s => (s.speaker || 'Unknown') === (segment.speaker || 'Unknown')).length;
-                    const totalWords = segments.filter(s => (s.speaker || 'Unknown') === (segment.speaker || 'Unknown'))
-                        .reduce((sum, s) => sum + (s.text ? s.text.split(' ').length : 0), 0);
-                    
-                    speakerMap.set(speaker, {
-                        id: `speaker_${speakerMap.size + 1}`,
-                        originalId: segment.speaker || 'Unknown',
-                        displayName: speaker,
-                        customName: speakerCustomNames[segment.speaker || 'Unknown'] || null,
-                        segments: [],
-                        confidence: 75 + Math.floor(Math.random() * 20),
-                        sessions: 1,
-                        talkTime: totalWords,
-                        wordCount: totalWords,
-                        segmentCount: segmentCount,
-                        sentiment: ['Positive', 'Neutral', 'Mixed', 'Enthusiastic'][Math.floor(Math.random() * 4)]
-                    });
-                }
-                
-                const speakerData = speakerMap.get(speaker);
-                speakerData.segments.push(segment);
-            });
-            
-            // Convert to array and sort by talk time
-            detectedSpeakers = Array.from(speakerMap.values()).map(s => ({
-                ...s,
-                talkTimeMinutes: Math.round(s.talkTime / 150 * 10) / 10
-            })).sort((a, b) => b.talkTime - a.talkTime);
-            
-            // Update speakers list
-            updateSpeakersList();
-            
-            // Update stats
-            updateStats();
-            
-            // Select first speaker
-            if (detectedSpeakers.length > 0) {
-                selectSpeaker(detectedSpeakers[0].id);
-            }
-            
-            updateProgress(100, 'Analysis complete!');
-            
-            setTimeout(() => {
-                if (progressSection) progressSection.style.display = 'none';
-                if (analyzeBtn) analyzeBtn.disabled = false;
-                if (analysisContent) analysisContent.style.display = 'block';
-                showNotification(`Identified ${detectedSpeakers.length} speakers from ${segments.length} segments`, 'success');
-            }, 500);
-            
-        }, 2000);
+            return {
+                id: `speaker_${index + 1}`,
+                originalId,
+                displayName: names[originalId] || originalId,
+                segments: own,
+                segmentCount: own.length,
+                confidence: confidence === null ? null : Math.round(confidence * 100),
+                wordCount: text.split(/\s+/).filter(Boolean).length,
+                questions: (text.match(/[?？؟]+/g) || []).length,
+                talkTime: turns.reduce((sum, ms) => sum + ms, 0),
+                avgTurn: average(turns),
+                longestTurn: Math.max(0, ...turns)
+            };
+        }).sort((a, b) => b.talkTime - a.talkTime || b.wordCount - a.wordCount);
+        
+        updateStats();
+        updateSpeakersList();
+        selectSpeaker(detectedSpeakers[0].id);
+        showNotification(`Identified ${detectedSpeakers.length} speakers from ${segments.length} segments`, 'success');
     }
 
     // ========== UPDATE SPEAKERS LIST ==========
@@ -2111,7 +1986,7 @@
         if (speakersCount) speakersCount.textContent = `${detectedSpeakers.length} speaker${detectedSpeakers.length !== 1 ? 's' : ''}`;
         
         speakersGrid.innerHTML = detectedSpeakers.map(speaker => {
-            const confidenceClass = 
+            const confidenceClass =
                 speaker.confidence >= 85 ? 'high-confidence' :
                 speaker.confidence >= 70 ? 'medium-confidence' : 'low-confidence';
             
@@ -2120,17 +1995,16 @@
             
             return `
             <div class="speaker-card ${selectedSpeakerId === speaker.id ? 'selected' : ''}" onclick="selectSpeaker('${speaker.id}')">
-                <div class="speaker-avatar">${initials}</div>
+                <div class="speaker-avatar">${escapeHtml(initials)}</div>
                 <div class="speaker-name">
                     ${escapeHtml(speaker.displayName)}
                     <i class="fas fa-pen" onclick="renameSpeaker('${speaker.id}', event)"></i>
                 </div>
-                <div class="speaker-title">${speaker.sentiment} Speaker</div>
-                <div class="confidence-badge ${confidenceClass}">${speaker.confidence}% Match</div>
+                ${speaker.confidence === null ? '' : `<div class="confidence-badge ${confidenceClass}" title="How sure the transcription is of this speaker's words">${speaker.confidence}% Confidence</div>`}
                 <div class="speaker-stats">
                     <div class="speaker-stat">
-                        <div class="speaker-stat-value">${speaker.talkTimeMinutes}</div>
-                        <div class="speaker-stat-label">min</div>
+                        <div class="speaker-stat-value">${formatDuration(speaker.talkTime)}</div>
+                        <div class="speaker-stat-label">talk time</div>
                     </div>
                     <div class="speaker-stat">
                         <div class="speaker-stat-value">${speaker.wordCount}</div>
@@ -2163,12 +2037,6 @@
         // Show analysis content
         if (analysisContent) analysisContent.style.display = 'block';
         
-        // Update match score
-        if (matchScore) matchScore.textContent = `${speaker.confidence}%`;
-        
-        // Generate voice print
-        generateVoicePrint();
-        
         // Generate timeline
         generateTimeline(speaker);
         
@@ -2176,11 +2044,11 @@
         generateDistribution();
         
         // Update speaker details
-        if (avgSpeakingTime) avgSpeakingTime.textContent = `${speaker.talkTimeMinutes} min`;
-        if (speakerSentiment) speakerSentiment.textContent = speaker.sentiment;
-        if (wordsPerMinute) wordsPerMinute.textContent = Math.round(speaker.wordCount / (speaker.talkTimeMinutes || 1));
-        if (interruptions) interruptions.textContent = Math.floor(Math.random() * 5);
-        if (questionsAsked) questionsAsked.textContent = Math.floor(Math.random() * 8);
+        speakingTime.textContent = formatDuration(speaker.talkTime);
+        avgTurnLength.textContent = formatDuration(speaker.avgTurn);
+        longestTurn.textContent = formatDuration(speaker.longestTurn);
+        wordsPerMinute.textContent = speaker.talkTime ? Math.round(speaker.wordCount / (speaker.talkTime / 60000)) : 'N/A';
+        questionsAsked.textContent = speaker.questions;
     }
 
     // ========== SHOW SPEAKER SEGMENTS IN MODAL ==========
@@ -2236,91 +2104,58 @@
         document.querySelector('.modal')?.remove();
     }
 
-    // ========== GENERATE VOICE PRINT ==========
-    function generateVoicePrint() {
-        if (!voicePrint) return;
-        
-        const rows = 8;
-        const cols = 20;
-        let html = '';
-        
-        for (let i = 0; i < cols; i++) {
-            html += '<div class="print-column">';
-            for (let j = 0; j < rows; j++) {
-                const height = 20 + Math.random() * 80;
-                html += `<div class="print-cell" style="height: ${height}%;"></div>`;
-            }
-            html += '</div>';
-        }
-        
-        voicePrint.innerHTML = html;
-    }
-
     // ========== GENERATE TIMELINE ==========
     function generateTimeline(selectedSpeaker) {
         if (!timelineGrid || !timelineLegend) return;
         
-        const colors = [
-            'var(--accent-primary)',
-            'var(--accent-success)',
-            'var(--accent-warning)',
-            'var(--accent-danger)',
-            'var(--accent-secondary)'
-        ];
-        
         // Generate legend
-        timelineLegend.innerHTML = detectedSpeakers.slice(0, 4).map((s, i) => `
+        timelineLegend.innerHTML = detectedSpeakers.slice(0, 5).map((s, i) => `
             <div class="legend-item">
-                <div class="legend-color" style="background: ${colors[i % colors.length]};"></div>
+                <div class="legend-color" style="background: ${speakerColors[i % speakerColors.length]};"></div>
                 <span>${escapeHtml(s.displayName)}</span>
             </div>
         `).join('');
         
-        // Generate timeline blocks
-        const totalBlocks = 50;
-        let html = '';
-        
-        for (let i = 0; i < totalBlocks; i++) {
-            const randomSpeaker = detectedSpeakers[Math.floor(Math.random() * detectedSpeakers.length)];
-            const speakerIndex = detectedSpeakers.findIndex(s => s.id === randomSpeaker.id);
-            const color = colors[speakerIndex % colors.length];
-            const confidence = 70 + Math.random() * 30;
-            
-            html += `<div class="timeline-block" 
-                      style="background: ${color}; opacity: ${confidence/100};"
-                      title="${escapeHtml(randomSpeaker.displayName)} · ${Math.round(confidence)}% confidence">
-                    </div>`;
+        // Place every segment at its real position; other speakers are dimmed
+        const total = Math.max(0, ...detectedSpeakers.flatMap(s => s.segments.map(seg => seg.end || 0)));
+        if (total === 0) {
+            timelineGrid.innerHTML = '<p style="color: var(--text-muted);">This transcript has no timing information.</p>';
+            timelineLabels.innerHTML = '';
+            return;
         }
         
-        timelineGrid.innerHTML = html;
+        timelineGrid.innerHTML = detectedSpeakers.map((speaker, i) => speaker.segments.map(seg => {
+            const start = seg.start || 0;
+            const end = seg.end || 0;
+            return `<div class="timeline-block"
+                      style="left: ${start / total * 100}%; width: ${Math.max(0, end - start) / total * 100}%; background: ${speakerColors[i % speakerColors.length]}; opacity: ${speaker.id === selectedSpeaker.id ? 1 : 0.35};"
+                      title="${escapeHtml(speaker.displayName)} · ${formatTime(start)} - ${formatTime(end)}">
+                    </div>`;
+        }).join('')).join('');
+        
+        timelineLabels.innerHTML = [0, 0.2, 0.4, 0.6, 0.8, 1]
+            .map(part => `<span>${formatTime(total * part)}</span>`).join('');
     }
 
     // ========== GENERATE DISTRIBUTION ==========
     function generateDistribution() {
         if (!pieChart || !distributionList) return;
         
-        const colors = [
-            'var(--accent-primary)',
-            'var(--accent-success)',
-            'var(--accent-warning)',
-            'var(--accent-danger)',
-            'var(--accent-secondary)'
-        ];
-        
-        // Calculate percentages based on actual talk time
-        const totalTalkTime = detectedSpeakers.reduce((sum, s) => sum + s.talkTime, 0);
+        // Share of talk time, or of words when the transcript has no timing
+        const amount = (s) => detectedSpeakers.some(d => d.talkTime) ? s.talkTime : s.wordCount;
+        const total = detectedSpeakers.reduce((sum, s) => sum + amount(s), 0) || 1;
         let cumulativePercent = 0;
         let gradientParts = [];
         
         detectedSpeakers.slice(0, 5).forEach((speaker, i) => {
-            const percent = Math.round((speaker.talkTime / totalTalkTime) * 100);
+            const percent = amount(speaker) / total * 100;
             const start = cumulativePercent;
             cumulativePercent += percent;
-            gradientParts.push(`${colors[i % colors.length]} ${start}% ${cumulativePercent}%`);
+            gradientParts.push(`${speakerColors[i % speakerColors.length]} ${start}% ${cumulativePercent}%`);
         });
         
         if (cumulativePercent < 100) {
-            gradientParts.push(`${colors[colors.length-1]} ${cumulativePercent}% 100%`);
+            gradientParts.push(`var(--text-muted) ${cumulativePercent}% 100%`); // everyone else
         }
         
         pieChart.style.background = `conic-gradient(${gradientParts.join(', ')})`;
@@ -2328,28 +2163,30 @@
         // Generate distribution list
         distributionList.innerHTML = detectedSpeakers.slice(0, 5).map((speaker, i) => `
             <div class="distribution-item">
-                <div class="distribution-color" style="background: ${colors[i % colors.length]};"></div>
+                <div class="distribution-color" style="background: ${speakerColors[i % speakerColors.length]};"></div>
                 <span class="distribution-name">${escapeHtml(speaker.displayName)}</span>
                 <div class="distribution-bar">
-                    <div class="distribution-fill" style="width: ${Math.round((speaker.talkTime / totalTalkTime) * 100)}%; background: ${colors[i % colors.length]};"></div>
+                    <div class="distribution-fill" style="width: ${Math.round(amount(speaker) / total * 100)}%; background: ${speakerColors[i % speakerColors.length]};"></div>
                 </div>
-                <span class="distribution-percent">${Math.round((speaker.talkTime / totalTalkTime) * 100)}%</span>
+                <span class="distribution-percent">${Math.round(amount(speaker) / total * 100)}%</span>
             </div>
         `).join('');
     }
 
     // ========== UPDATE STATS ==========
     function updateStats() {
-        const total = detectedSpeakers.length;
-        const totalSesh = detectedSpeakers.reduce((sum, s) => sum + (s.sessions || 1), 0);
-        const avgConf = detectedSpeakers.length > 0 ? 
-            Math.round(detectedSpeakers.reduce((sum, s) => sum + s.confidence, 0) / total) : 0;
-        const totalTime = detectedSpeakers.reduce((sum, s) => sum + (s.talkTimeMinutes || 0), 0);
+        const segments = detectedSpeakers.flatMap(s => s.segments);
+        const confidences = detectedSpeakers.filter(s => s.confidence !== null);
+        const words = confidences.reduce((sum, s) => sum + s.wordCount, 0);
+        // Weighted by words, so a speaker who said one word counts for little
+        const avgConf = words
+            ? Math.round(confidences.reduce((sum, s) => sum + s.confidence * s.wordCount, 0) / words)
+            : null;
         
-        if (totalSpeakers) totalSpeakers.textContent = total;
-        if (totalSessions) totalSessions.textContent = totalSesh;
-        if (avgConfidence) avgConfidence.textContent = avgConf + '%';
-        if (totalTalkTime) totalTalkTime.textContent = Math.round(totalTime) + 'h';
+        totalSpeakers.textContent = detectedSpeakers.length;
+        totalSegments.textContent = segments.length;
+        avgConfidence.textContent = formatPercent(avgConf);
+        totalTalkTime.textContent = formatDuration(detectedSpeakers.reduce((sum, s) => sum + s.talkTime, 0));
     }
 
     // ========== RENAME SPEAKER ==========
@@ -2383,7 +2220,30 @@
         document.body.appendChild(modal);
     }
 
-    function saveSpeakerName(speakerId) {
+    // Save names with the transcript, then redraw
+    async function saveNames(newNames) {
+        const names = { ...analyzedTranscript.speaker_mapping, ...newNames };
+        try {
+            const response = await fetch(`/api/transcripts/${analyzedTranscript.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ speaker_mapping: names })
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error);
+        } catch (error) {
+            showNotification(`Names not saved: ${error.message}`, 'error');
+            return false;
+        }
+        
+        analyzedTranscript.speaker_mapping = names;
+        detectedSpeakers.forEach(s => s.displayName = names[s.originalId] || s.originalId);
+        updateSpeakersList();
+        selectSpeaker(selectedSpeakerId);
+        return true;
+    }
+
+    async function saveSpeakerName(speakerId) {
         const newName = document.getElementById('newSpeakerName')?.value.trim();
         if (!newName) {
             showNotification('Please enter a name', 'error');
@@ -2391,13 +2251,7 @@
         }
         
         const speaker = detectedSpeakers.find(s => s.id === speakerId);
-        if (speaker) {
-            speakerCustomNames[speaker.originalId] = newName;
-            localStorage.setItem('speakerCustomNames', JSON.stringify(speakerCustomNames));
-            
-            speaker.displayName = newName;
-            updateSpeakersList();
-            
+        if (speaker && await saveNames({ [speaker.originalId]: newName })) {
             showNotification('Speaker renamed successfully', 'success');
         }
         
@@ -2430,21 +2284,12 @@
         document.body.appendChild(modal);
     }
 
-    function applyBulkRename() {
+    async function applyBulkRename() {
         const pattern = document.getElementById('namePattern')?.value.trim() || 'Speaker';
+        const names = Object.fromEntries(detectedSpeakers.map((s, i) => [s.originalId, `${pattern} ${i + 1}`]));
         
-        detectedSpeakers.forEach((speaker, index) => {
-            const newName = `${pattern} ${index + 1}`;
-            speakerCustomNames[speaker.originalId] = newName;
-            speaker.displayName = newName;
-        });
-        
-        localStorage.setItem('speakerCustomNames', JSON.stringify(speakerCustomNames));
-        
-        updateSpeakersList();
-        
+        if (await saveNames(names)) showNotification('Speakers renamed successfully', 'success');
         closeModal('renameAllModal');
-        showNotification('Speakers renamed successfully', 'success');
     }
 
     // ========== EXPORT SPEAKER DATA ==========
@@ -2454,18 +2299,19 @@
             return;
         }
         
+        const toMinutes = (ms) => (ms / 60000).toFixed(1);
         const csvRows = [];
-        csvRows.push('Speaker Name,Confidence (%),Talk Time (min),Word Count,Segment Count,Sentiment');
+        csvRows.push('Speaker Name,Confidence (%),Talk Time (min),Word Count,Segment Count,Questions');
         
         detectedSpeakers.forEach(speaker => {
             const escapedName = speaker.displayName.replace(/"/g, '""');
-            csvRows.push(`"${escapedName}",${speaker.confidence},${speaker.talkTimeMinutes},${speaker.wordCount},${speaker.segmentCount},${speaker.sentiment}`);
+            csvRows.push(`"${escapedName}",${speaker.confidence ?? ''},${toMinutes(speaker.talkTime)},${speaker.wordCount},${speaker.segmentCount},${speaker.questions}`);
         });
         
         csvRows.push('');
         csvRows.push('Summary');
         csvRows.push(`Total Speakers,${detectedSpeakers.length}`);
-        csvRows.push(`Total Talk Time,${detectedSpeakers.reduce((sum, s) => sum + s.talkTimeMinutes, 0).toFixed(1)} min`);
+        csvRows.push(`Total Talk Time,${toMinutes(detectedSpeakers.reduce((sum, s) => sum + s.talkTime, 0))} min`);
         csvRows.push(`Total Segments,${detectedSpeakers.reduce((sum, s) => sum + (s.segmentCount || 0), 0)}`);
         
         const csv = csvRows.join('\n');
@@ -2493,22 +2339,6 @@
         if (modal) modal.remove();
     }
 
-    // ========== LOAD USER PROFILE ==========
-    async function loadUserProfile() {
-        try {
-            const response = await fetch('/api/user/profile');
-            const data = await response.json();
-            if (data.success) {
-                const userNameSpan = document.getElementById('userName');
-                if (userNameSpan) userNameSpan.textContent = data.user.full_name || data.user.username;
-            }
-        } catch (error) {
-            console.error('Failed to load profile:', error);
-            const userNameSpan = document.getElementById('userName');
-            if (userNameSpan) userNameSpan.textContent = 'User';
-        }
-    }
-
     // ========== LOGOUT ==========
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
@@ -2523,7 +2353,6 @@
     // ========== INITIALIZE ==========
     document.addEventListener('DOMContentLoaded', async () => {
         console.log('DOM loaded, initializing...');
-        await loadUserProfile();
         await loadTranscripts();
         
         // Make functions globally available

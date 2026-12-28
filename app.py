@@ -126,6 +126,15 @@ def build_transcript_plain_text(transcript_data):
     return "\n\n".join(lines).strip()
 
 
+def utc_iso(value):
+    """Database times are UTC without a zone; add it so browsers convert them"""
+    return value.isoformat() + "Z" if value else None
+
+
+def is_valid_email(email):
+    return "@" in email and "." in email
+
+
 def guess_audio_mimetype(file_path):
     mimetype, _ = mimetypes.guess_type(file_path)
     return mimetype or "application/octet-stream"
@@ -260,7 +269,7 @@ def api_signup():
     if not first_name or not last_name or not email or not password:
         return jsonify({"success": False, "error": "All fields are required"}), 400
     
-    if '@' not in email or '.' not in email:
+    if not is_valid_email(email):
         return jsonify({"success": False, "error": "Invalid email format"}), 400
     
     if len(password) < 6:
@@ -435,6 +444,8 @@ def update_user_profile():
     if 'email' in data:
         data['email'] = (data['email'] or '').strip().lower()
     if data.get('email') and data['email'] != user.email:
+        if not is_valid_email(data['email']):
+            return jsonify({"success": False, "error": "Invalid email format"}), 400
         if User.query.filter(db.func.lower(User.email) == data['email'], User.id != user.id).first():
             return jsonify({"success": False, "error": "Email in use"}), 400
         user.email = data['email']
@@ -1112,18 +1123,30 @@ def list_transcripts():
 @app.route("/api/transcripts/<int:transcript_id>", methods=["PUT"])
 @api_login_required
 def update_transcript(transcript_id):
-    """Update transcript metadata (e.g. title)."""
+    """Update a transcript's title and/or speaker names."""
     transcript = Transcript.query.get_or_404(transcript_id)
 
     if transcript.user_id != session["user_id"]:
         return jsonify({"success": False, "error": "Unauthorized"}), 403
 
     data = request.get_json(silent=True) or {}
-    title = (data.get("title") or "").strip()
-    if not title:
-        return jsonify({"success": False, "error": "title is required"}), 400
+    if "title" not in data and "speaker_mapping" not in data:
+        return jsonify({"success": False, "error": "title or speaker_mapping is required"}), 400
 
-    transcript.title = title[:255]
+    if "title" in data:
+        title = (data["title"] or "").strip()
+        if not title:
+            return jsonify({"success": False, "error": "title is required"}), 400
+        transcript.title = title[:255]
+
+    if "speaker_mapping" in data:
+        mapping = data["speaker_mapping"]
+        if not isinstance(mapping, dict) or not all(isinstance(name, str) for name in mapping.values()):
+            return jsonify({"success": False, "error": "speaker_mapping must map speakers to names"}), 400
+        transcript.speaker_mapping = {
+            speaker[:100]: name.strip()[:100] for speaker, name in mapping.items() if name.strip()
+        }
+
     db.session.commit()
 
     return jsonify({"success": True, "transcript": transcript.to_dict()})
@@ -1384,6 +1407,79 @@ def get_summaries():
     return jsonify({
         "success": True,
         "summaries": [s.to_dict() for s in summaries]
+    })
+
+
+@app.route("/api/summaries/<int:summary_id>", methods=["PUT", "DELETE"])
+@api_login_required
+def modify_summary(summary_id):
+    """Rename or delete a summary"""
+    summary = Summary.query.get_or_404(summary_id)
+
+    if summary.user_id != session['user_id']:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    if request.method == "DELETE":
+        db.session.delete(summary)
+        db.session.commit()
+        return jsonify({"success": True, "message": "Summary deleted"})
+
+    title = ((request.get_json(silent=True) or {}).get("title") or "").strip()
+    if not title:
+        return jsonify({"success": False, "error": "title is required"}), 400
+
+    summary.title = title[:255]
+    db.session.commit()
+    return jsonify({"success": True, "summary": summary.to_dict()})
+
+
+# ========== HISTORY API ==========
+
+def history_transcript(transcript):
+    """Transcript details for the history pages, without the full text"""
+    data = transcript.transcript_data or {}
+    segments = data if isinstance(data, list) else data.get("segments") or []
+    metadata = {} if isinstance(data, list) else data.get("metadata") or {}
+    # Caption-based transcripts store a fixed guess, not a measured confidence
+    measured = metadata.get("source") != "youtube_captions"
+    return {
+        "id": transcript.id,
+        "title": transcript.title or transcript.filename,
+        "duration": transcript.duration or 0,
+        "word_count": transcript.word_count or 0,
+        "speaker_count": transcript.speaker_count or 0,
+        "segment_count": len(segments),
+        "file_size": transcript.file_size or 0,
+        "has_audio": bool(transcript.audio_path and os.path.exists(transcript.audio_path)),
+        "confidence": metadata.get("confidence") if measured else None,
+        "created_at": utc_iso(transcript.created_at),
+    }
+
+
+@app.route("/api/history", methods=["GET"])
+@api_login_required
+def get_history():
+    """Everything the user has saved, newest first, for Files and Analytics"""
+    def newest(model):
+        return model.query.filter_by(user_id=session['user_id'])\
+            .order_by(model.created_at.desc()).all()
+
+    return jsonify({
+        "success": True,
+        "transcripts": [history_transcript(t) for t in newest(Transcript)],
+        "summaries": [{
+            "id": s.id,
+            "title": s.title or "Untitled Summary",
+            "type": s.summary_type,
+            "word_count": s.word_count or 0,
+            "content": s.content,
+            "created_at": utc_iso(s.created_at),
+        } for s in newest(Summary)],
+        "tasks": [{**t.to_dict(), "created_at": utc_iso(t.created_at)} for t in newest(Task)],
+        "sentiments": [{
+            "sentiment": s.sentiment,
+            "created_at": utc_iso(s.created_at),
+        } for s in newest(SentimentAnalysis)],
     })
 
 
@@ -1804,8 +1900,24 @@ def get_dashboard_data():
     
     recent_transcripts = Transcript.query.filter_by(user_id=user_id)\
         .order_by(Transcript.created_at.desc()).limit(5).all()
-    recent_tasks = Task.query.filter_by(user_id=user_id)\
+    recent_live_sessions = LiveSession.query.filter_by(user_id=user_id)\
+        .order_by(LiveSession.created_at.desc()).limit(5).all()
+    recent_tasks = Task.query.filter(Task.user_id == user_id, Task.status != 'completed')\
         .order_by(Task.created_at.desc()).limit(5).all()
+    
+    # The browser groups these by local day; 8 days covers every time zone
+    since = datetime.utcnow() - timedelta(days=8)
+    activity = [
+        utc_iso(created_at)
+        for model in (Transcript, Summary, Task)
+        for (created_at,) in db.session.query(model.created_at)
+        .filter(model.user_id == user_id, model.created_at >= since)
+    ]
+    sentiment = dict(
+        db.session.query(SentimentAnalysis.sentiment, db.func.count())
+        .filter_by(user_id=user_id)
+        .group_by(SentimentAnalysis.sentiment).all()
+    )
     
     pending_tasks = Task.query.filter_by(user_id=user_id, status='pending').count()
     completed_tasks = Task.query.filter_by(user_id=user_id, status='completed').count()
@@ -1837,9 +1949,18 @@ def get_dashboard_data():
             "languages_used": len(languages)
         },
         "recent": {
-            "transcripts": [t.to_dict() for t in recent_transcripts],
+            "transcripts": [{**t.to_dict(), "created_at": utc_iso(t.created_at)} for t in recent_transcripts],
+            "live_sessions": [{
+                "id": s.id,
+                "session_name": s.session_name,
+                "duration": s.duration,
+                "detected_language": s.detected_language,
+                "created_at": utc_iso(s.created_at),
+            } for s in recent_live_sessions],
             "tasks": [t.to_dict() for t in recent_tasks]
-        }
+        },
+        "activity": activity,
+        "sentiment": sentiment
     })
 
 # ========== YOUTUBE PROCESSING API ==========
