@@ -56,6 +56,7 @@ class RagIndexService:
     def __init__(self):
         self._client: Optional[QdrantClient] = None
         self._embedder: Optional[HashingEmbeddingService] = None
+        self._indexed_collection: Optional[str] = None
 
     def is_configured(self) -> bool:
         return bool(current_app.config.get("QDRANT_URL")) and QdrantClient is not None and qdrant_models is not None
@@ -99,6 +100,18 @@ class RagIndexService:
                         distance=qdrant_models.Distance.COSINE,
                     ),
                 )
+                self._indexed_collection = None
+
+            # Qdrant Cloud refuses to filter on a field that has no index
+            if self._indexed_collection != collection:
+                for field in ("user_id", "transcript_id"):
+                    client.create_payload_index(
+                        collection_name=collection,
+                        field_name=field,
+                        field_schema=qdrant_models.PayloadSchemaType.INTEGER,
+                        wait=True,
+                    )
+                self._indexed_collection = collection
             return True
         except Exception as error:
             logger.warning("Qdrant collection setup failed: %s", error)
