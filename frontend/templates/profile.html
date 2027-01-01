@@ -4,7 +4,7 @@
 {% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">{% endblock %}
 {% block header %}
     <h1>Settings</h1>
-    <p>Your name, email and notifications.</p>
+    <p>Your name, email and job details.</p>
 {% endblock %}
 
 {% block content %}
@@ -30,10 +30,6 @@
                 {% endfor %}
             </div>
             <button class="button primary field" onclick="saveProfile()">Save changes</button>
-            <h2 class="field">Notifications</h2>
-            {% for id, setting, label in [("emailToggle", "email_notifications", "Email updates"), ("desktopToggle", "desktop_notifications", "Desktop alerts")] %}
-            <div class="setting"><span>{{ label }}</span><button class="toggle-switch" id="{{ id }}" aria-label="{{ label }}" onclick="toggleSetting('{{ setting }}', this)"><i></i></button></div>
-            {% endfor %}
         </section>
     </div>
 {% endblock %}

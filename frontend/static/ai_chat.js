@@ -253,7 +253,7 @@
       return `
         <div class="ai-msg ${roleClass}">
           <div class="ai-msg-body">
-            <div class="ai-msg-bubble">${escapeHtml(message.text)}</div>
+            <div class="ai-msg-bubble">${message.role === 'user' ? escapeHtml(message.text) : formatAnswer(message.text)}</div>
             ${renderSources(message.sources)}
           </div>
         </div>
@@ -272,6 +272,59 @@
 
     elements.messages.innerHTML = html + typingHtml;
     elements.messages.scrollTop = elements.messages.scrollHeight;
+  }
+
+  /** Turn the bold text, lists, headings and tables the AI writes into HTML. The text is escaped first. */
+  function formatAnswer(text) {
+    const inline = value => value
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*(?=\S)([^*]*[^*\s])\*(?![*\w])/g, '$1<em>$2</em>')
+      .replace(/&lt;br\s*\/?&gt;/g, '<br>');
+    const cells = (row, tag) => row.trim().replace(/^\||\|$/g, '').split('|')
+      .map(cell => `<${tag}>${inline(cell.trim())}</${tag}>`).join('');
+
+    const blocks = [];
+    const add = (type, html) => {
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === type) last.items.push(html);
+      else blocks.push({ type, items: [html] });
+    };
+
+    const lines = escapeHtml(text).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const heading = line.match(/^\s*#{1,6}\s+(.+?)\s*#*$/);
+      const item = line.match(/^(\s*)([-*•]|\d+[.)])\s+(.+)/);
+
+      if (!line.trim()) {
+        add('gap', '');
+      } else if (/^\s*\|/.test(line) && /^\s*\|[\s:|-]+$/.test(lines[i + 1] || '')) {
+        let rows = `<tr>${cells(line, 'th')}</tr>`;
+        for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows += `<tr>${cells(lines[i], 'td')}</tr>`;
+        i--;
+        add('table', rows);
+      } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+        add('rule', '');
+      } else if (heading) {
+        add('heading', `<h3>${inline(heading[1])}</h3>`);
+      } else if (item) {
+        const number = parseInt(item[2], 10);
+        const level = Math.min(Math.floor(item[1].replace(/\t/g, '  ').length / 2), 3);
+        add(number >= 0 ? 'ol' : 'ul', `<li${number >= 0 ? ` value="${number}"` : ''}${level ? ` style="margin-left: ${level * 18}px"` : ''}>${inline(item[3])}</li>`);
+      } else {
+        add('p', inline(line.trim()));
+      }
+    }
+
+    return blocks.map(({ type, items }) => {
+      if (type === 'gap') return '';
+      if (type === 'rule') return '<hr>';
+      if (type === 'heading') return items.join('');
+      if (type === 'p') return `<p>${items.join('<br>')}</p>`;
+      if (type === 'table') return items.map(rows => `<div class="ai-table"><table>${rows}</table></div>`).join('');
+      return `<${type}>${items.join('')}</${type}>`;
+    }).join('');
   }
 
   function renderSources(sources) {

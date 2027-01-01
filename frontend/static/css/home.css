@@ -38,7 +38,7 @@ section { padding-block: clamp(72px, 10vw, 136px); }
 .demo-stack { display: grid; gap: 14px; align-content: start; }
 .example-note { margin-top: 6px; color: #7d7a78; font-size: 13px; text-align: center; }
 
-.languages { padding-block: 64px 24px; text-align: center; }
+.languages { position: relative; padding-block: 64px 24px; text-align: center; }
 .languages p { margin-bottom: 26px; color: var(--muted); }
 .languages ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 34px; max-width: 900px; margin: auto; color: #8f8c8a; font-size: 21px; }
 

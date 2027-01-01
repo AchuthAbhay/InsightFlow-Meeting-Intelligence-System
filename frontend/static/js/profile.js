@@ -14,7 +14,7 @@ async function callApi(url, method = 'GET', body = null) {
     return data;
 }
 
-// Load profile, settings and totals
+// Load profile and totals
 async function loadProfile() {
     try {
         const [account, dashboard] = await Promise.all([
@@ -27,8 +27,6 @@ async function loadProfile() {
             hours: dashboard.stats.total_hours,
             tasks: dashboard.stats.tasks
         };
-        document.getElementById('emailToggle').classList.toggle('active', account.settings.email_notifications);
-        document.getElementById('desktopToggle').classList.toggle('active', account.settings.desktop_notifications);
         displayProfile();
     } catch (error) {
         showNotification(`Could not load profile: ${error.message}`, 'error');
@@ -48,24 +46,6 @@ function displayProfile() {
     document.getElementById('statTranscripts').textContent = stats.transcripts;
     document.getElementById('statHours').textContent = stats.hours;
     document.getElementById('statTasks').textContent = stats.tasks;
-}
-
-// Toggle settings
-async function toggleSetting(setting, element) {
-    const isActive = !element.classList.contains('active');
-
-    try {
-        await callApi('/api/user/settings', 'PUT', { [setting]: isActive });
-    } catch (error) {
-        showNotification(`Could not save setting: ${error.message}`, 'error');
-        return;
-    }
-
-    element.classList.toggle('active', isActive);
-    if (setting === 'desktop_notifications' && isActive && Notification.permission !== 'granted') {
-        Notification.requestPermission();
-    }
-    showNotification('Setting saved', 'success');
 }
 
 // Save profile
