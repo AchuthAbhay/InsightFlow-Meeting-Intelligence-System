@@ -147,6 +147,7 @@ The people and meetings in these pictures are sample data.
 audiotoaction/
 |-- backend/                 Python code
 |   |-- app.py               start here: pages and API routes
+|   |-- wsgi.py              start file for hosting
 |   |-- config.py
 |   |-- models.py
 |   |-- extensions.py
@@ -154,7 +155,7 @@ audiotoaction/
 |   |-- set_password.py      set a new password for a user
 |   |-- requirements.txt
 |   |-- modules/             transcription, summaries, tasks, translation...
-|   `-- services/            AI chat and transcript search
+|   `-- services/            AI chat, transcript search, database and recording storage
 |-- frontend/                what people see in the browser
 |   |-- templates/           HTML, one file per page
 |   `-- static/
@@ -162,6 +163,7 @@ audiotoaction/
 |       |-- js/
 |       `-- images/
 |-- docs/
+|-- render.yaml              hosting setup for Render
 |-- .env                     your keys (not in Git)
 |-- instance/                the database (not in Git)
 `-- uploads/                 recordings (not in Git)
@@ -213,11 +215,42 @@ python backend/app.py
 
 The app runs on `http://localhost:5000` by default.
 
+## Free hosting: Render and Supabase
+
+The app runs on Render's free plan. Render erases local files on every restart, so accounts and transcripts go to a Supabase database and recordings to Supabase Storage. On your own computer neither is needed: without `DATABASE_URL` the app uses the local SQLite file.
+
+### 1. Supabase
+
+1. Create a project at [supabase.com](https://supabase.com/dashboard). Choose the region closest to your Render region (`singapore` in `render.yaml`).
+2. Click **Connect**, choose **Session pooler**, and copy the address. This is `DATABASE_URL`. Put your database password in it. If the password has characters such as `@`, `#` or `&`, they must be percent-encoded, so a password with only letters and numbers is easier.
+3. Copy the project URL. This is `SUPABASE_URL`.
+4. Under **Settings > API Keys**, copy a **secret key** (`sb_secret_...`). This is `SUPABASE_SECRET_KEY`. Never put it in the browser or on GitHub.
+
+The app creates its tables and a private `recordings` bucket when it starts. It also turns on row level security, so the tables can't be read through Supabase's public web API.
+
+### 2. Render
+
+1. Push the code to GitHub.
+2. In Render choose **New > Blueprint** and select the repository. Render reads `render.yaml`.
+3. Paste the values it asks for, then open the address Render gives you.
+
+### Limits of the free plans
+
+- Render sleeps after 15 minutes without visitors. The next visit takes about a minute, and a recording in progress is cut off if Render restarts.
+- Supabase pauses a project after a week without use. Restore it from the Supabase dashboard.
+- Supabase stores 500 MB of data and 1 GB of recordings, with at most 50 MB per file.
+- Use a separate `QDRANT_COLLECTION` for each database. Sharing one could show a user somebody else's transcripts.
+
 ## Environment Variables
 
 | Variable | Purpose |
 | --- | --- |
 | `SECRET_KEY` | Flask session and app secret |
+| `DATABASE_URL` | Supabase (Postgres) address; leave empty to use the local SQLite file |
+| `SUPABASE_URL` | Supabase project URL, for storing recordings |
+| `SUPABASE_SECRET_KEY` | Supabase secret key, for storing recordings; server only |
+| `SUPABASE_BUCKET` | Storage bucket for recordings, default `recordings` |
+| `MAX_UPLOAD_MB` | Largest upload in MB, default `100` |
 | `ASSEMBLYAI_API_KEY` | Required for file transcription and live streaming |
 | `ASSEMBLYAI_STREAMING_MODEL` | AssemblyAI streaming model, default `u3-rt-pro` |
 | `ASSEMBLYAI_STREAMING_SAMPLE_RATE` | Browser audio sample rate for live streaming, default `16000` |

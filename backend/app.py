@@ -12,10 +12,11 @@ from io import BytesIO
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, send_file
 from flask_sock import Sock
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
 # Import configuration
-from config import Config
+from config import Config, ON_RENDER
 
 # Import extensions
 from extensions import db, login_manager, migrate
@@ -39,7 +40,9 @@ from modules.assemblyai_streaming import (
 )
 from modules.youtube_processor import YouTubeProcessor
 from services.chat_service import chat_service
+from services.database_setup import create_tables
 from services.rag_index_service import rag_index_service
+from services.recording_store import recording_store
 
 # Initialize app
 app = Flask(
@@ -48,6 +51,9 @@ app = Flask(
     static_folder=os.path.join(Config.FRONTEND_DIR, 'static'),
 )
 app.config.from_object(Config)
+if ON_RENDER:
+    # Requests come through Render's proxy; this restores the visitor's own address
+    app.wsgi_app = ProxyFix(app.wsgi_app)
 sock = Sock(app)
 
 # Initialize extensions
@@ -76,6 +82,27 @@ logger = logging.getLogger(__name__)
 active_sessions = {}
 
 # ========== HELPER FUNCTIONS ==========
+
+def prepare_storage():
+    """Create the database tables and, with Supabase, the place for recordings"""
+    with app.app_context():
+        create_tables()
+        recording_store.create_bucket()
+        logger.info("Database tables created/verified")
+
+
+def own_transcript(transcript_id):
+    """The user's transcript with this id from the browser, or None"""
+    try:
+        transcript = db.session.get(Transcript, int(transcript_id))
+    except (TypeError, ValueError):
+        return None
+    return transcript if transcript and transcript.user_id == session['user_id'] else None
+
+
+def own_transcript_id(transcript_id):
+    transcript = own_transcript(transcript_id)
+    return transcript.id if transcript else None
 
 def get_local_file_path(user_id, filename, subfolder=''):
     """Get local file path for storing files"""
@@ -154,7 +181,9 @@ def parse_deadline(value):
     """Turn a date from the browser into a datetime; empty means no deadline"""
     if not value:
         return None
-    return datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    deadline = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    # Stored without a time zone; Postgres would convert it to the server's zone
+    return deadline.astimezone(timezone.utc).replace(tzinfo=None) if deadline.tzinfo else deadline
 
 
 def guess_audio_mimetype(file_path):
@@ -557,7 +586,7 @@ def get_audio_file(session_id):
     if session_obj.user_id != session['user_id']:
         return jsonify({"success": False, "error": "Unauthorized"}), 403
     
-    if not session_obj.audio_path or not os.path.exists(session_obj.audio_path):
+    if not recording_store.fetch(session_obj.audio_path):
         return jsonify({"success": False, "error": "Audio file not found"}), 404
     
     return send_file(
@@ -818,6 +847,8 @@ def live_end_session():
     result = live_transcriber.end_session(session_id, db.session, audio_path=saved_audio_path)
 
     if result["success"]:
+        if saved_audio_path:
+            recording_store.save(saved_audio_path)
         index_transcript_safely(db.session.get(Transcript, result["transcript_id"]))
         return jsonify({
             "success": True,
@@ -1075,6 +1106,7 @@ def transcribe():
         
         db.session.add(db_transcript)
         db.session.commit()
+        recording_store.save(audio_path)
         index_transcript_safely(db_transcript)
         
         return jsonify({
@@ -1128,7 +1160,7 @@ def get_transcript(transcript_id):
     data['bookmarks'] = transcript.bookmarks or []
     data['speaker_mapping'] = transcript.speaker_mapping or {}
     
-    if transcript.audio_path and os.path.exists(transcript.audio_path):
+    if recording_store.exists(transcript.audio_path):
         data["audio_url"] = f"/api/transcripts/{transcript.id}/audio"
 
     return jsonify({"success": True, "transcript": data})
@@ -1182,12 +1214,12 @@ def delete_transcript(transcript_id):
     if transcript.user_id != session["user_id"]:
         return jsonify({"success": False, "error": "Unauthorized"}), 403
 
-    for path in (transcript.audio_path, transcript.transcript_path):
-        if path and os.path.exists(path):
-            try:
-                os.remove(path)
-            except OSError as exc:
-                logger.warning("Could not delete file %s: %s", path, exc)
+    recording_store.delete(transcript.audio_path)
+    if transcript.transcript_path and os.path.exists(transcript.transcript_path):
+        try:
+            os.remove(transcript.transcript_path)
+        except OSError as exc:
+            logger.warning("Could not delete file %s: %s", transcript.transcript_path, exc)
 
     try:
         rag_index_service.delete_transcript_chunks(
@@ -1198,7 +1230,7 @@ def delete_transcript(transcript_id):
         logger.warning("Qdrant cleanup failed for transcript %s: %s", transcript.id, exc)
 
     # SQLite can give the same id to a later transcript, so clear every link to this one
-    for model in (Summary, Task, SentimentAnalysis):
+    for model in (Summary, Task, SentimentAnalysis, Translation):
         model.query.filter_by(transcript_id=transcript.id).update({"transcript_id": None})
 
     db.session.delete(transcript)
@@ -1238,7 +1270,7 @@ def get_transcript_audio(transcript_id):
     if transcript.user_id != session["user_id"]:
         return jsonify({"success": False, "error": "Unauthorized"}), 403
 
-    if not transcript.audio_path or not os.path.exists(transcript.audio_path):
+    if not recording_store.fetch(transcript.audio_path):
         return jsonify({"success": False, "error": "Audio file not found"}), 404
 
     return send_file(
@@ -1315,7 +1347,7 @@ def summarize():
     length = data.get("length", "medium")
     include_key_points = data.get("include_key_points", True)
     output_language = data.get("output_language", "auto")
-    transcript_id = data.get("transcript_id")
+    transcript_id = own_transcript_id(data.get("transcript_id"))
     
     if not transcript_text:
         return jsonify({"success": False, "error": "Transcript required"}), 400
@@ -1472,7 +1504,7 @@ def history_transcript(transcript):
         "speaker_count": transcript.speaker_count or 0,
         "segment_count": len(segments),
         "file_size": transcript.file_size or 0,
-        "has_audio": bool(transcript.audio_path and os.path.exists(transcript.audio_path)),
+        "has_audio": recording_store.exists(transcript.audio_path),
         "confidence": metadata.get("confidence") if measured else None,
         "created_at": utc_iso(transcript.created_at),
     }
@@ -1549,7 +1581,7 @@ def create_task():
             priority=data.get('priority', 'medium'),
             status=data.get('status', 'pending'),
             source_text=data.get('source_text'),
-            transcript_id=data.get('transcript_id')
+            transcript_id=own_transcript_id(data.get('transcript_id'))
         )
         
         try:
@@ -1709,7 +1741,7 @@ def extract_action_items():
         return jsonify({"success": False, "error": "Transcript required"}), 400
 
     # "Friday" is counted from the day of the meeting; pasted text counts from today
-    transcript = Transcript.query.filter_by(id=transcript_id, user_id=session['user_id']).first()
+    transcript = own_transcript(transcript_id)
     meeting_date = None
     if transcript and transcript.created_at:
         meeting_date = transcript.created_at.replace(tzinfo=timezone.utc).astimezone().date()
@@ -1804,7 +1836,7 @@ def get_tasks_stats():
 def analyze_sentiment():
     data = request.get_json()
     transcript_text = data.get("transcript", "")
-    transcript_id = data.get("transcript_id")
+    transcript_id = own_transcript_id(data.get("transcript_id"))
     
     if not transcript_text:
         return jsonify({"success": False, "error": "Transcript required"}), 400
@@ -2105,6 +2137,7 @@ def process_youtube():
         
         db.session.add(db_transcript)
         db.session.commit()
+        recording_store.save(audio_path)
         index_transcript_safely(db_transcript)
         
         return jsonify({
@@ -2288,8 +2321,5 @@ def internal_error(error):
     return jsonify({"success": False, "error": "Internal server error"}), 500
 
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
-        logger.info("Database tables created/verified")
-    
+    prepare_storage()
     app.run(debug=False, host='0.0.0.0', port=5000)

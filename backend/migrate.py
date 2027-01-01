@@ -10,11 +10,14 @@ from app import app
 from config import Config
 from extensions import db
 from models import *
+from services.database_setup import create_tables
 from set_password import prompt_new_password
 
 def ensure_instance_dir():
     instance_dir = Config.instance_path
     os.makedirs(instance_dir, exist_ok=True)
+    if db.engine.dialect.name != 'sqlite':
+        return instance_dir
     db_file = os.path.join(instance_dir, 'insightflow.db')
     if not os.path.exists(db_file):
         open(db_file, 'w').close()
@@ -24,7 +27,7 @@ def ensure_instance_dir():
 def init_db():
     with app.app_context():
         ensure_instance_dir()
-        print(f"📊 Database URI: {app.config['SQLALCHEMY_DATABASE_URI']}")
+        print(f"📊 Database: {db.engine.url.render_as_string(hide_password=True)}")
         
         print("⚠️  This permanently deletes ALL users, transcripts, summaries and tasks.")
         if input("Type 'delete everything' to continue: ").strip() != 'delete everything':
@@ -39,7 +42,7 @@ def init_db():
         print("✅ Dropped all existing tables")
         
         print("✨ Creating all tables...")
-        db.create_all()
+        create_tables()
         print("✅ Created all tables")
         
         # Create admin user
@@ -75,7 +78,7 @@ def init_db():
         print("\n" + "="*50)
         print("✅ Database initialized successfully!")
         print("="*50)
-        print(f"📊 Database location: {app.config['SQLALCHEMY_DATABASE_URI']}")
+        print(f"📊 Database location: {db.engine.url.render_as_string(hide_password=True)}")
         print("👤 Admin user: admin@insightflow.com")
         print("="*50)
         return True

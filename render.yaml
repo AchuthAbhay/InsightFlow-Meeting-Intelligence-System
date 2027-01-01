@@ -1,0 +1,35 @@
+# Free hosting on Render, with the data in Supabase. See "Free hosting" in README.md.
+services:
+  - type: web
+    name: insightflow
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r backend/requirements.txt
+    # One worker only: live recordings are kept in its memory
+    startCommand: gunicorn --chdir backend --workers 1 --threads 40 --timeout 120 --bind 0.0.0.0:$PORT wsgi:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.11
+      - key: SECRET_KEY
+        generateValue: true
+      - key: MAX_UPLOAD_MB
+        value: 50
+      - key: QDRANT_COLLECTION
+        value: insightflow_render
+      # Render asks for these values. Never write them in this file.
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: ASSEMBLYAI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false

@@ -12,7 +12,6 @@ from typing import Dict, List, Optional, Tuple
 import threading
 import time
 
-import numpy as np
 from flask import session
 
 logger = logging.getLogger(__name__)
